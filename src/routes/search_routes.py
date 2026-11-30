@@ -20,7 +20,9 @@ from src.services.link_checker import (
 from src.services.security_service import (
     check_request_security,
     check_link_check_security,
+    check_view_link_security,
     verify_same_origin_request,
+    verify_frontend_token,
     IPConcurrencyGuard,
     LinkCheckConcurrencyGuard,
 )
@@ -152,6 +154,17 @@ def check_links_api():
         )
         return jsonify({"success": False, "message": origin_err}), origin_status
 
+    token_ok, token_err, token_status = verify_frontend_token()
+    if not token_ok:
+        record_log(
+            log_type="api",
+            action="web.link_check.batch",
+            query_text="前台令牌校验拦截",
+            status_code=token_status,
+            error_message=token_err,
+        )
+        return jsonify({"success": False, "message": token_err}), token_status
+
     data = request.get_json(silent=True) or {}
     items = data.get("items")
     if not items or not isinstance(items, list):
@@ -207,6 +220,17 @@ def check_single_link_api():
             error_message=origin_err,
         )
         return jsonify({"success": False, "message": origin_err}), origin_status
+
+    token_ok, token_err, token_status = verify_frontend_token()
+    if not token_ok:
+        record_log(
+            log_type="api",
+            action="web.link_check.single",
+            query_text=request.args.get("url", "").strip(),
+            status_code=token_status,
+            error_message=token_err,
+        )
+        return jsonify({"success": False, "message": token_err}), token_status
 
     url = request.args.get("url", "").strip()
     if not url:
@@ -348,6 +372,39 @@ def del_share_route():
 def resolve_view_link():
     if not is_frontend_enabled():
         return jsonify({"success": False, "message": "前台 Web 搜索界面当前已关闭"}), 403
+
+    origin_ok, origin_err, origin_status = verify_same_origin_request()
+    if not origin_ok:
+        record_log(
+            log_type="transfer",
+            action="transfer.view_link",
+            query_text="来源校验拦截",
+            status_code=origin_status,
+            error_message=origin_err,
+        )
+        return jsonify({"success": False, "message": origin_err}), origin_status
+
+    token_ok, token_err, token_status = verify_frontend_token()
+    if not token_ok:
+        record_log(
+            log_type="transfer",
+            action="transfer.view_link",
+            query_text="前台令牌校验拦截",
+            status_code=token_status,
+            error_message=token_err,
+        )
+        return jsonify({"success": False, "message": token_err}), token_status
+
+    sec_ok, sec_err, sec_status = check_view_link_security()
+    if not sec_ok:
+        record_log(
+            log_type="transfer",
+            action="transfer.view_link",
+            query_text="安全限流拦截",
+            status_code=sec_status,
+            error_message=sec_err,
+        )
+        return jsonify({"success": False, "message": sec_err}), sec_status
 
     start_time = time.time()
     data = request.get_json() or {}

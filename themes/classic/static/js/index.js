@@ -1074,9 +1074,10 @@ async function processCheckQueue() {
             const payloadItems = chunk.map(c => ({ url: c.url, disk_type: c.disk_type }));
 
             try {
+                const feToken = document.querySelector('meta[name="frontend-api-token"]')?.getAttribute('content') || '';
                 const resp = await fetch('/api/check/links', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'X-Frontend-Token': feToken },
                     body: JSON.stringify({ items: payloadItems })
                 });
 
@@ -1282,9 +1283,10 @@ async function handleViewButtonClick(button) {
     button.disabled = true;
 
     try {
+        const feToken = document.querySelector('meta[name="frontend-api-token"]')?.getAttribute('content') || '';
         const response = await fetch('/api/view-link', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Frontend-Token': feToken },
             body: JSON.stringify({
                 title: title,
                 url: url,

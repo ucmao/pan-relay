@@ -1,5 +1,6 @@
 # src/services/security_service.py
 
+import hashlib
 import hmac
 import logging
 import time
@@ -34,6 +35,12 @@ _link_check_req_records: Dict[str, deque] = defaultdict(deque)
 _link_check_item_records: Dict[str, deque] = defaultdict(deque)
 _active_link_checks: Dict[str, int] = defaultdict(int)
 _link_check_lock = Lock()
+
+# 前台短期签名令牌与动态转存限流配置
+FRONTEND_TOKEN_TTL_SECONDS = 1800
+VIEW_LINK_RATE_LIMIT_PER_MIN = 20
+_view_link_records: Dict[str, deque] = defaultdict(deque)
+_view_link_lock = Lock()
 
 
 class IPConcurrencyGuard:
@@ -275,5 +282,83 @@ def check_link_check_security(batch_size: int = 1) -> Tuple[bool, str, int]:
         item_records.append((now, effective_batch))
 
     return True, "", 200
+
+
+def generate_frontend_token(now_ts: Optional[int] = None) -> str:
+    """生成绑定服务端密钥的短期前台接口签名令牌（ts.sig），防止脚本直接脱离页面调用。"""
+    ts = int(now_ts if now_ts is not None else time.time())
+    msg = f"pan-relay-fe:{ts}".encode("utf-8")
+    key = str(SECRET_KEY or "pan-relay-default-secret").encode("utf-8")
+    sig = hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
+    return f"{ts}.{sig}"
+
+
+def verify_frontend_token() -> Tuple[bool, str, int]:
+    """
+    校验前台接口请求携带的短期签名令牌（Header X-Frontend-Token 或 Query ft）。
+    管理员已登录态或携带有效 API Key 的请求直接放行。
+    """
+    if has_valid_admin_token():
+        return True, "", 200
+
+    expected_api_key = get_transfer_api_key()
+    if expected_api_key:
+        req_key = extract_request_api_key(request.get_json(silent=True))
+        if req_key and hmac.compare_digest(req_key, expected_api_key):
+            return True, "", 200
+
+    raw_token = (
+        request.headers.get("X-Frontend-Token")
+        or request.args.get("ft")
+        or ""
+    ).strip()
+    if not raw_token or "." not in raw_token:
+        logger.warning(f"[签名拦截] 缺少前台签名令牌访问 {request.path} (IP: {get_current_client_ip()})")
+        return False, "缺少有效的前台访问令牌，请刷新页面后重试", 403
+
+    parts = raw_token.split(".", 1)
+    try:
+        ts = int(parts[0])
+    except ValueError:
+        return False, "前台访问令牌格式无效，请刷新页面后重试", 403
+
+    now = int(time.time())
+    if abs(now - ts) > FRONTEND_TOKEN_TTL_SECONDS:
+        logger.warning(f"[签名拦截] 前台签名令牌已过期访问 {request.path} (IP: {get_current_client_ip()})")
+        return False, "前台访问令牌已过期，请刷新页面后重试", 403
+
+    expected = generate_frontend_token(now_ts=ts)
+    if not hmac.compare_digest(raw_token, expected):
+        logger.warning(f"[签名拦截] 前台签名令牌校验失败访问 {request.path} (IP: {get_current_client_ip()})")
+        return False, "前台访问令牌校验失败", 403
+
+    return True, "", 200
+
+
+def check_view_link_security() -> Tuple[bool, str, int]:
+    """前台动态转存/查看链接接口（/api/view-link）安全校验：黑名单 + 单 IP 频率限制。"""
+    client_ip = get_current_client_ip()
+    config = get_security_config()
+
+    ip_blacklist: Set[str] = set(config.get("ip_blacklist", []))
+    if client_ip in ip_blacklist:
+        logger.warning(f"[安全拦截] 黑名单 IP 访问查看链接接口被拒绝: {client_ip}")
+        return False, "您的 IP 地址已被系统封禁", 403
+
+    if has_app_context() and current_app.config.get("TESTING") and not current_app.config.get("ENABLE_SECURITY_RATE_LIMIT_IN_TESTS"):
+        return True, "", 200
+
+    now = time.time()
+    with _view_link_lock:
+        records = _view_link_records[client_ip]
+        while records and records[0] <= now - 60:
+            records.popleft()
+        if len(records) >= VIEW_LINK_RATE_LIMIT_PER_MIN:
+            logger.warning(f"[频控拦截] IP {client_ip} 触发查看链接频率限制 ({len(records)}/min)")
+            return False, f"操作过于频繁，单 IP 每分钟最多请求 {VIEW_LINK_RATE_LIMIT_PER_MIN} 次", 429
+        records.append(now)
+
+    return True, "", 200
+
 
 

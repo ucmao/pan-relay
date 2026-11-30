@@ -68,17 +68,32 @@ class LinkCheckAndApiSecurityTest(unittest.TestCase):
         self.assertEqual(403, resp_cross.status_code)
         mock_batch.assert_not_called()
 
-        # 同源正常放行 -> 200
-        resp_ok = self.client.post(
+        # 同源但缺少前台签名令牌（模拟脚本伪造 Origin 头）-> 403
+        resp_no_token = self.client.post(
             "/api/check/links",
             headers={"Origin": "http://localhost"},
+            json=payload,
+        )
+        self.assertEqual(403, resp_no_token.status_code)
+        mock_batch.assert_not_called()
+
+        # 同源 + 有效前台签名令牌 -> 200
+        resp_ok = self.client.post(
+            "/api/check/links",
+            headers={
+                "Origin": "http://localhost",
+                "X-Frontend-Token": security_service.generate_frontend_token(),
+            },
             json=payload,
         )
         self.assertEqual(200, resp_ok.status_code)
         mock_batch.assert_called_once()
 
     def test_frontend_check_links_respects_switches_and_batch_limit(self):
-        headers = {"Origin": "http://localhost"}
+        headers = {
+            "Origin": "http://localhost",
+            "X-Frontend-Token": security_service.generate_frontend_token(),
+        }
 
         # 关闭后台验链开关 -> 403
         save_frontend_link_check_config(False)
@@ -124,7 +139,10 @@ class LinkCheckAndApiSecurityTest(unittest.TestCase):
     @patch("src.routes.search_routes.check_link", return_value={"state": "ok"})
     def test_link_check_blacklist_and_rate_limit(self, mock_check):
         app.config["ENABLE_SECURITY_RATE_LIMIT_IN_TESTS"] = True
-        headers = {"Origin": "http://localhost"}
+        headers = {
+            "Origin": "http://localhost",
+            "X-Frontend-Token": security_service.generate_frontend_token(),
+        }
 
         # 黑名单拦截 -> 403
         save_security_config({"ip_blacklist": ["127.0.0.1"]})
@@ -138,6 +156,24 @@ class LinkCheckAndApiSecurityTest(unittest.TestCase):
             self.assertEqual(200, r.status_code)
         r_limited = self.client.get("/api/check/link?url=https://pan.quark.cn/s/1", headers=headers)
         self.assertEqual(429, r_limited.status_code)
+
+    def test_transfer_and_view_link_security(self):
+        # 关闭公开 API 时，即使 transfer_api_key 为空，/api/v1/transfer 也必须返回 403
+        save_public_search_api_config(False)
+        save_transfer_api_key("")
+        resp_transfer = self.client.post("/api/v1/transfer", json={"url": "https://pan.quark.cn/s/123"})
+        self.assertEqual(403, resp_transfer.status_code)
+
+        # /api/view-link 缺少 Origin 或缺少前台签名令牌 -> 403
+        resp_view_no_origin = self.client.post("/api/view-link", json={"url": "https://pan.quark.cn/s/123"})
+        self.assertEqual(403, resp_view_no_origin.status_code)
+
+        resp_view_no_token = self.client.post(
+            "/api/view-link",
+            headers={"Origin": "http://localhost"},
+            json={"url": "https://pan.quark.cn/s/123"},
+        )
+        self.assertEqual(403, resp_view_no_token.status_code)
 
     def test_create_and_del_share_require_admin_auth(self):
         resp_create = self.client.post("/create_share", json={"title": "test", "share_url": "https://pan.quark.cn/s/1"})

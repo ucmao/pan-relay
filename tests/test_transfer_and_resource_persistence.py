@@ -56,9 +56,11 @@ class TestTransferAndResourcePersistence(unittest.TestCase):
         """测试 Web 端转存模式下，点击查看会替换存储并固化保存到‘我的资源管理’ (resources 表)"""
         mock_op.return_value = ("fid_web_001", "流浪地球2.4K.mp4", "https://pan.quark.cn/s/new_test_123")
 
+        from src.services.security_service import generate_frontend_token
         orig_url = "https://pan.quark.cn/s/original_web_001"
         res = self.client.post(
             "/api/view-link",
+            headers={"Origin": "http://localhost", "X-Frontend-Token": generate_frontend_token()},
             json={
                 "title": "流浪地球2 4K原盘",
                 "url": orig_url,

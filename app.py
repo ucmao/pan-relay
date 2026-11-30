@@ -48,6 +48,7 @@ from src.services.system_config_service import (
     is_resource_detail_enabled,
 )
 from src.services.theme_service import theme_static_bp
+from src.services.security_service import generate_frontend_token
 from src.utils.netdisk_utils import get_netdisk_drive_type
 import jinja2
 
@@ -164,6 +165,7 @@ def inject_login_status():
         'enable_resource_request': is_resource_request_enabled(),
         'enable_hot_searches': is_hot_searches_enabled(),
         'hot_search_words': get_hot_search_words(),
+        'frontend_api_token': generate_frontend_token(),
     }
 
 

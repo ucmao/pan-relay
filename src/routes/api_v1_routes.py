@@ -267,9 +267,19 @@ def api_search_stream():
 def api_transfer():
     """
     步骤 2: 替换/转存为系统专属资源接口。
-    支持通过 Header 'X-API-Key' 或 'Authorization: Bearer <key>' 校验转存权限。
+    受后台公开 API 开关控制，支持通过 Header 'X-API-Key' 或 'Authorization: Bearer <key>' 校验转存权限。
     """
     start_time = time.time()
+    if not is_public_search_api_enabled():
+        record_log(
+            log_type="api",
+            action="api.v1.transfer",
+            query_text="",
+            status_code=403,
+            error_message="公开 API 接口当前已关闭",
+        )
+        return jsonify({"success": False, "message": "公开 API 接口当前已关闭"}), 403
+
     data = request.get_json(silent=True) or {}
     url = (data.get("url") or "").strip()
     title = data.get("title", "未命名资源")

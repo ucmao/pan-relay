@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from app import app
 from src.services.link_checker import STATE_BAD, STATE_LOCKED, STATE_OK
+from src.services.security_service import generate_frontend_token
 
 
 class ApiV1LinkStatusTest(unittest.TestCase):
@@ -112,8 +113,8 @@ class ApiV1LinkStatusTest(unittest.TestCase):
             {"state": STATE_BAD, "summary": "链接已失效或为空", "canonical_key": "quark:456", "url": "https://pan.quark.cn/s/456"},
         ]
 
-        # 正常批量调用（带同源 Origin 头）
-        same_origin_headers = {"Origin": "http://localhost"}
+        # 正常批量调用（带同源 Origin 头 + 前台签名令牌）
+        same_origin_headers = {"Origin": "http://localhost", "X-Frontend-Token": generate_frontend_token()}
         resp = self.client.post(
             "/api/check/links",
             headers=same_origin_headers,
@@ -141,8 +142,8 @@ class ApiV1LinkStatusTest(unittest.TestCase):
             "url": "https://pan.quark.cn/s/789",
         }
 
-        # 正常单条检测（带同源 Referer 头）
-        same_origin_headers = {"Referer": "http://localhost/"}
+        # 正常单条检测（带同源 Referer 头 + 前台签名令牌）
+        same_origin_headers = {"Referer": "http://localhost/", "X-Frontend-Token": generate_frontend_token()}
         resp = self.client.get("/api/check/link?url=https://pan.quark.cn/s/789", headers=same_origin_headers)
         self.assertEqual(200, resp.status_code)
         data = resp.get_json()

@@ -10,6 +10,7 @@
   <link rel="shortcut icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
   <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}" type="image/x-icon">
   <link rel="stylesheet" href="/themes/cinema/assets/css/theme.css?v=1.1.1">
+    <meta name="frontend-api-token" content="{{ frontend_api_token }}">
 </head>
 <body>
   {% set header_search_href = '#search-box' %}

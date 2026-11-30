@@ -397,9 +397,10 @@
     const batchSize = 20;
     for (let i = 0; i < pending.length; i += batchSize) {
       const chunk = pending.slice(i, i + batchSize);
+      const feToken = document.querySelector('meta[name="frontend-api-token"]')?.getAttribute("content") || "";
       fetch("/api/check/links", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Frontend-Token": feToken },
         body: JSON.stringify({
           items: chunk.map((item) => ({
             url: item.share_link,
@@ -521,9 +522,10 @@
 
     try {
       // 请求转存 API
+      const feToken = document.querySelector('meta[name="frontend-api-token"]')?.getAttribute("content") || "";
       const resp = await fetch("/api/view-link", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Frontend-Token": feToken },
         body: JSON.stringify({
           title: title,
           url: url,
