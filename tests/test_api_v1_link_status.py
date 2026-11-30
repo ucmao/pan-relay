@@ -112,9 +112,11 @@ class ApiV1LinkStatusTest(unittest.TestCase):
             {"state": STATE_BAD, "summary": "链接已失效或为空", "canonical_key": "quark:456", "url": "https://pan.quark.cn/s/456"},
         ]
 
-        # 正常批量调用
+        # 正常批量调用（带同源 Origin 头）
+        same_origin_headers = {"Origin": "http://localhost"}
         resp = self.client.post(
             "/api/check/links",
+            headers=same_origin_headers,
             json={"items": [{"url": "https://pan.quark.cn/s/123"}, {"url": "https://pan.quark.cn/s/456"}]}
         )
         self.assertEqual(200, resp.status_code)
@@ -125,7 +127,7 @@ class ApiV1LinkStatusTest(unittest.TestCase):
         self.assertEqual(STATE_BAD, data["results"][1]["state"])
 
         # 缺少 items 参数
-        bad_resp = self.client.post("/api/check/links", json={})
+        bad_resp = self.client.post("/api/check/links", headers=same_origin_headers, json={})
         self.assertEqual(400, bad_resp.status_code)
         bad_data = bad_resp.get_json()
         self.assertFalse(bad_data["success"])
@@ -139,15 +141,16 @@ class ApiV1LinkStatusTest(unittest.TestCase):
             "url": "https://pan.quark.cn/s/789",
         }
 
-        # 正常单条检测
-        resp = self.client.get("/api/check/link?url=https://pan.quark.cn/s/789")
+        # 正常单条检测（带同源 Referer 头）
+        same_origin_headers = {"Referer": "http://localhost/"}
+        resp = self.client.get("/api/check/link?url=https://pan.quark.cn/s/789", headers=same_origin_headers)
         self.assertEqual(200, resp.status_code)
         data = resp.get_json()
         self.assertTrue(data["success"])
         self.assertEqual("quark:789", data["data"]["canonical_key"])
 
         # 缺少 url 参数
-        bad_resp = self.client.get("/api/check/link")
+        bad_resp = self.client.get("/api/check/link", headers=same_origin_headers)
         self.assertEqual(400, bad_resp.status_code)
         bad_data = bad_resp.get_json()
         self.assertFalse(bad_data["success"])

@@ -17,10 +17,17 @@ from src.services.link_checker import (
     check_links_batch,
     STATE_BAD,
 )
-from src.services.security_service import check_request_security, IPConcurrencyGuard
+from src.services.security_service import (
+    check_request_security,
+    check_link_check_security,
+    verify_same_origin_request,
+    IPConcurrencyGuard,
+    LinkCheckConcurrencyGuard,
+)
 from src.services.system_config_service import (
     is_public_search_api_enabled,
     is_frontend_enabled,
+    get_frontend_link_check_config,
     get_security_config,
 )
 from src.services.log_service import record_log, get_current_client_ip
@@ -124,35 +131,120 @@ def search_api():
 @search_bp.route("/api/check/links", methods=["POST"])
 def check_links_api():
     """
-    批量检测网盘分享链接有效性接口
+    批量检测网盘分享链接有效性接口（前台专用，含同源校验、开关检查、批量上限与频率限制）
     """
+    start_time = time.time()
+    if not is_frontend_enabled():
+        return jsonify({"success": False, "message": "前台 Web 搜索界面当前已关闭"}), 403
+
+    link_check_cfg = get_frontend_link_check_config()
+    if not link_check_cfg.get("enable_link_check", True):
+        return jsonify({"success": False, "message": "前台链接有效性检测功能当前已关闭"}), 403
+
+    origin_ok, origin_err, origin_status = verify_same_origin_request()
+    if not origin_ok:
+        record_log(
+            log_type="api",
+            action="web.link_check.batch",
+            query_text="来源校验拦截",
+            status_code=origin_status,
+            error_message=origin_err,
+        )
+        return jsonify({"success": False, "message": origin_err}), origin_status
+
     data = request.get_json(silent=True) or {}
     items = data.get("items")
     if not items or not isinstance(items, list):
         return jsonify({"success": False, "message": "缺少有效的 items 列表参数"}), 400
 
-    results = check_links_batch(items)
+    allowed, err_msg, status_code = check_link_check_security(batch_size=len(items))
+    if not allowed:
+        record_log(
+            log_type="api",
+            action="web.link_check.batch",
+            query_text=f"批量检测 {len(items)} 条链接",
+            status_code=status_code,
+            error_message=err_msg,
+        )
+        return jsonify({"success": False, "message": err_msg}), status_code
+
+    client_ip = get_current_client_ip()
+    with LinkCheckConcurrencyGuard(client_ip):
+        results = check_links_batch(items)
+
+    duration_ms = int((time.time() - start_time) * 1000)
+    record_log(
+        log_type="api",
+        action="web.link_check.batch",
+        query_text=f"批量检测 {len(items)} 条链接",
+        status_code=200,
+        duration_ms=duration_ms,
+        result_count=len(results),
+    )
     return jsonify({"success": True, "total": len(results), "results": results})
 
 
 @search_bp.route("/api/check/link", methods=["GET"])
 def check_single_link_api():
     """
-    单条网盘分享链接检测接口
+    单条网盘分享链接检测接口（前台专用，含同源校验、开关检查与频率限制）
     """
+    start_time = time.time()
+    if not is_frontend_enabled():
+        return jsonify({"success": False, "message": "前台 Web 搜索界面当前已关闭"}), 403
+
+    link_check_cfg = get_frontend_link_check_config()
+    if not link_check_cfg.get("enable_link_check", True):
+        return jsonify({"success": False, "message": "前台链接有效性检测功能当前已关闭"}), 403
+
+    origin_ok, origin_err, origin_status = verify_same_origin_request()
+    if not origin_ok:
+        record_log(
+            log_type="api",
+            action="web.link_check.single",
+            query_text=request.args.get("url", "").strip(),
+            status_code=origin_status,
+            error_message=origin_err,
+        )
+        return jsonify({"success": False, "message": origin_err}), origin_status
+
     url = request.args.get("url", "").strip()
     if not url:
         return jsonify({"success": False, "message": "请提供待检测的网盘链接 (url)"}), 400
+
+    allowed, err_msg, status_code = check_link_check_security(batch_size=1)
+    if not allowed:
+        record_log(
+            log_type="api",
+            action="web.link_check.single",
+            query_text=url,
+            status_code=status_code,
+            error_message=err_msg,
+        )
+        return jsonify({"success": False, "message": err_msg}), status_code
 
     password = request.args.get("password")
     disk_type = request.args.get("disk_type")
     force_refresh = request.args.get("refresh", "false").lower() in ("true", "1")
 
-    res = check_link(url, password=password, disk_type=disk_type, force_refresh=force_refresh)
+    client_ip = get_current_client_ip()
+    with LinkCheckConcurrencyGuard(client_ip):
+        res = check_link(url, password=password, disk_type=disk_type, force_refresh=force_refresh)
+
+    duration_ms = int((time.time() - start_time) * 1000)
+    record_log(
+        log_type="api",
+        action="web.link_check.single",
+        query_text=url,
+        status_code=200,
+        duration_ms=duration_ms,
+        result_count=1,
+    )
     return jsonify({"success": True, "data": res})
 
 
 @search_bp.route("/create_share", methods=["POST"])
+@token_required
 def create_share_route():
     start_time = time.time()
     try:
@@ -207,6 +299,7 @@ def create_share_route():
 
 
 @search_bp.route("/del_share", methods=["POST"])
+@token_required
 def del_share_route():
     start_time = time.time()
     try:

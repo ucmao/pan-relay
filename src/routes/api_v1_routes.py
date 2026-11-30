@@ -29,7 +29,13 @@ from src.services.system_config_service import (
     is_public_search_api_enabled,
     get_security_config,
 )
-from src.services.security_service import check_request_security, IPConcurrencyGuard
+from src.services.security_service import (
+    check_request_security,
+    check_link_check_security,
+    verify_api_key_if_configured,
+    IPConcurrencyGuard,
+    LinkCheckConcurrencyGuard,
+)
 from src.services.log_service import record_log, get_current_client_ip
 from src.utils.netdisk_utils import FRONTEND_DISPLAY_NETDISK_OPTIONS, parse_netdisk_names
 
@@ -42,9 +48,12 @@ api_v1_bp = Blueprint("api_v1", __name__, url_prefix="/api/v1")
 @api_v1_bp.route("/status", methods=["GET"])
 def api_status():
     """
-    获取服务运行状态、API 模式配置及所有可用 API 节点列表。
+    获取服务运行状态、API 模式配置及所有可用 API 节点列表（脱敏，不暴露密钥）。
     """
-    mode_config = get_api_mode_config()
+    mode_config = dict(get_api_mode_config())
+    raw_key = mode_config.pop("transfer_api_key", "")
+    mode_config["transfer_api_key_configured"] = bool(raw_key)
+    mode_config["public_api_enabled"] = is_public_search_api_enabled()
     return jsonify({
         "success": True,
         "service": "pan-relay",
@@ -378,15 +387,49 @@ def api_transfer():
 @api_v1_bp.route("/link/check", methods=["POST"])
 def api_link_check():
     """
-    网盘链接有效性检测接口 (支持单条及批量检测)
+    网盘链接有效性检测接口 (支持单条及批量检测，受开放 API 开关、API Key、限流与批量上限保护)
     """
     start_time = time.time()
+    if not is_public_search_api_enabled():
+        record_log(
+            log_type="api",
+            action="api.v1.link_check",
+            query_text="",
+            status_code=403,
+            error_message="公开 API 接口当前已关闭",
+        )
+        return jsonify({"success": False, "message": "公开 API 接口当前已关闭"}), 403
+
     data = request.get_json(silent=True) or {}
+
+    auth_ok, auth_err, auth_status = verify_api_key_if_configured(data)
+    if not auth_ok:
+        record_log(
+            log_type="api",
+            action="api.v1.link_check",
+            query_text="",
+            status_code=auth_status,
+            error_message=auth_err,
+        )
+        return jsonify({"success": False, "message": auth_err}), auth_status
 
     # 1. 批量检测模式
     items = data.get("items")
     if items and isinstance(items, list):
-        results = check_links_batch(items)
+        allowed, err_msg, status_code = check_link_check_security(batch_size=len(items))
+        if not allowed:
+            record_log(
+                log_type="api",
+                action="api.v1.link_check.batch",
+                query_text=f"批量检测 {len(items)} 条链接",
+                status_code=status_code,
+                error_message=err_msg,
+            )
+            return jsonify({"success": False, "message": err_msg}), status_code
+
+        client_ip = get_current_client_ip()
+        with LinkCheckConcurrencyGuard(client_ip):
+            results = check_links_batch(items)
         duration_ms = int((time.time() - start_time) * 1000)
         record_log(
             log_type="api",
@@ -410,11 +453,33 @@ def api_link_check():
         )
         return jsonify({"success": False, "message": "请提供待检测的网盘链接 (url 或 items 列表)"}), 400
 
+    allowed, err_msg, status_code = check_link_check_security(batch_size=1)
+    if not allowed:
+        record_log(
+            log_type="api",
+            action="api.v1.link_check.single",
+            query_text=url,
+            status_code=status_code,
+            error_message=err_msg,
+        )
+        return jsonify({"success": False, "message": err_msg}), status_code
+
     password = data.get("password")
     disk_type = data.get("disk_type")
     force_refresh = bool(data.get("refresh", False))
 
-    res = check_link(url, password=password, disk_type=disk_type, force_refresh=force_refresh)
+    client_ip = get_current_client_ip()
+    with LinkCheckConcurrencyGuard(client_ip):
+        res = check_link(url, password=password, disk_type=disk_type, force_refresh=force_refresh)
+    duration_ms = int((time.time() - start_time) * 1000)
+    record_log(
+        log_type="api",
+        action="api.v1.link_check.single",
+        query_text=url,
+        status_code=200,
+        duration_ms=duration_ms,
+        result_count=1,
+    )
     return jsonify({"success": True, "mode": "single", "data": res})
 
 
@@ -423,6 +488,17 @@ def api_list_resources():
     """
     查看库内已保存的转存资源列表接口
     """
+    if not is_public_search_api_enabled():
+        return jsonify({"success": False, "message": "公开 API 接口当前已关闭"}), 403
+
+    auth_ok, auth_err, auth_status = verify_api_key_if_configured()
+    if not auth_ok:
+        return jsonify({"success": False, "message": auth_err}), auth_status
+
+    allowed, err_msg, status_code = check_request_security()
+    if not allowed:
+        return jsonify({"success": False, "message": err_msg}), status_code
+
     page = request.args.get("page", 1, type=int)
     page_size = request.args.get("page_size", 10, type=int)
     search = request.args.get("search", "", type=str)
@@ -487,19 +563,21 @@ def api_docs():
             {
                 "path": "/api/v1/link/check",
                 "method": "POST",
-                "summary": "网盘分享链接免登录测活检测 (支持夸克/百度/阿里/UC/迅雷/联通/悟空/光鸭等12大网盘，单条或批量)",
+                "summary": "网盘分享链接免登录测活检测 (支持12大网盘，单条或批量；受公开 API 开关、API Key、限流与单次 20 条上限保护)",
+                "headers": {"X-API-Key": "若后台配置了 API Key 则必填", "Authorization": "Bearer <API_KEY>"},
                 "body": {
                     "url": "单条检测链接 (单条必填)",
                     "password": "提取码 (可选)",
                     "disk_type": "网盘类型 (可选，留空智能推断)",
                     "refresh": "是否强制刷新跳过缓存 (默认 false)",
-                    "items": "批量检测对象列表 (批量必填，如 [{'url':'...', 'password':''}])",
+                    "items": "批量检测对象列表 (批量必填，单次最多 20 条，如 [{'url':'...', 'password':''}])",
                 },
             },
             {
                 "path": "/api/v1/resources",
                 "method": "GET",
-                "summary": "获取已保存转存资源库列表",
+                "summary": "获取已保存转存资源库列表 (受公开 API 开关、API Key 与频控保护)",
+                "headers": {"X-API-Key": "若后台配置了 API Key 则必填", "Authorization": "Bearer <API_KEY>"},
                 "parameters": {"page": "页码 (默认 1)", "page_size": "每页条数 (默认 10)", "search": "标题或链接关键字筛选 (可选)"},
             },
         ],

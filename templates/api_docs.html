@@ -203,7 +203,8 @@
     "api_only": false,
     "enable_frontend": true,
     "search_scope": "all",
-    "transfer_api_key": ""
+    "transfer_api_key_configured": false,
+    "public_api_enabled": true
   },
   "endpoints": {
     "status": "/api/v1/status",
@@ -415,7 +416,7 @@ data: {"type": "done", "total": 1}</pre>
                     <span class="text-xs text-slate-500 font-medium">实用工具 · 网盘免登录测活 (单条/批量)</span>
                 </div>
                 <div class="p-6 space-y-4">
-                    <p class="text-xs sm:text-sm text-slate-600">原生探测 12 大网盘（夸克、百度、阿里、UC、迅雷、123盘、天翼、115、移动云盘、联通云盘、悟空网盘、光鸭云盘），免登录实时解析资源有效性、提取码状态、以及内部文件数量。</p>
+                    <p class="text-xs sm:text-sm text-slate-600">原生探测 12 大网盘（夸克、百度、阿里、UC、迅雷、123盘、天翼、115、移动云盘、联通云盘、悟空网盘、光鸭云盘），免登录实时解析资源有效性、提取码状态、以及内部文件数量。受后台公开 API 开关控制；若已配置 API Key，需携带 <code class="font-mono">X-API-Key</code> 请求头；批量单次上限 20 条，单 IP 限每分钟 20 次 / 80 条。</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
                         <div class="rounded-xl overflow-hidden bg-slate-50/70 border border-slate-200">
                             <div class="px-3.5 py-2 bg-slate-100/70 border-b border-slate-200/80 text-slate-700 font-sans text-[11px] font-semibold">Single Check Request:</div>
@@ -454,7 +455,7 @@ data: {"type": "done", "total": 1}</pre>
                     <span class="text-xs text-slate-500 font-medium">资产管理 · 收益资源库列表</span>
                 </div>
                 <div class="p-6 space-y-4">
-                    <p class="text-xs sm:text-sm text-slate-600">分页查询库内已保存的收益资产列表。支持参数：<code class="font-mono">page</code> (默认 1)、<code class="font-mono">page_size</code> (默认 10)、<code class="font-mono">search</code> (可选搜索词)。</p>
+                    <p class="text-xs sm:text-sm text-slate-600">分页查询库内已保存的收益资产列表。受后台公开 API 开关、API Key（若已配置）及单 IP 频控保护。支持参数：<code class="font-mono">page</code> (默认 1)、<code class="font-mono">page_size</code> (默认 10)、<code class="font-mono">search</code> (可选搜索词)。</p>
                     <div class="rounded-xl overflow-hidden bg-slate-50/70 border border-slate-200">
                         <div class="px-3.5 py-2 bg-slate-100/70 border-b border-slate-200/80 text-slate-700 font-sans text-[11px] font-semibold">Response Example (JSON):</div>
                         <pre class="p-3.5 text-xs font-mono text-slate-800 bg-slate-50/40 overflow-x-auto leading-relaxed">{

@@ -394,32 +394,36 @@
     });
     renderResults();
 
-    fetch("/api/check/links", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: pending.map((item) => ({
-          url: item.share_link,
-          password: item.password,
-          disk_type: item.cloud_name,
-        })),
-      }),
-    })
-      .then((response) => response.json())
-      .then((payload) => {
-        if (generation !== searchGeneration || !Array.isArray(payload.results)) return;
-        payload.results.forEach((result, index) => {
-          if (pending[index]) pending[index].status = result.state || "uncertain";
-        });
-        updateStats();
-        renderResults();
+    const batchSize = 20;
+    for (let i = 0; i < pending.length; i += batchSize) {
+      const chunk = pending.slice(i, i + batchSize);
+      fetch("/api/check/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: chunk.map((item) => ({
+            url: item.share_link,
+            password: item.password,
+            disk_type: item.cloud_name,
+          })),
+        }),
       })
-      .catch(() => {
-        if (generation !== searchGeneration) return;
-        pending.forEach((item) => { item.status = "uncertain"; });
-        updateStats();
-        renderResults();
-      });
+        .then((response) => response.json())
+        .then((payload) => {
+          if (generation !== searchGeneration || !Array.isArray(payload.results)) return;
+          payload.results.forEach((result, index) => {
+            if (chunk[index]) chunk[index].status = result.state || "uncertain";
+          });
+          updateStats();
+          renderResults();
+        })
+        .catch(() => {
+          if (generation !== searchGeneration) return;
+          chunk.forEach((item) => { item.status = "uncertain"; });
+          updateStats();
+          renderResults();
+        });
+    }
   }
 
   function getSourceDisplayName(source, sourceType, sourceDisplay) {

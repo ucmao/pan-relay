@@ -56,6 +56,7 @@ class RoutesAndAdminTest(unittest.TestCase):
 
     @patch("src.routes.search_routes.create_share")
     def test_create_share_route_success_and_failure(self, mock_create_share):
+        self.client.set_cookie("token", self.token)
         resp = self.client.post("/create_share", json={})
         self.assertEqual(400, resp.status_code)
 
@@ -73,6 +74,7 @@ class RoutesAndAdminTest(unittest.TestCase):
 
     @patch("src.routes.search_routes.del_share")
     def test_del_share_route_success_and_failure(self, mock_del_share):
+        self.client.set_cookie("token", self.token)
         resp = self.client.post("/del_share", json={})
         self.assertEqual(400, resp.status_code)
 

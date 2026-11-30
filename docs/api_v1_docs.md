@@ -64,7 +64,8 @@ sequenceDiagram
     "api_only": false,
     "enable_frontend": true,
     "search_scope": "all",
-    "transfer_api_key": ""
+    "transfer_api_key_configured": false,
+    "public_api_enabled": true
   },
   "endpoints": {
     "status": "/api/v1/status",
@@ -224,6 +225,10 @@ sequenceDiagram
 
 - **接口地址**: `POST /api/v1/link/check`
 - **说明**: 原生免登录探测 12 大网盘（夸克、百度、阿里、UC、迅雷、123盘、天翼、115、移动云盘、联通云盘、悟空网盘、光鸭云盘），实时返回有效性、提取码要求及文件数量。
+- **访问限制与安全规则**:
+  - 受后台“公开 API 开关”控制，关闭后返回 `403`。
+  - 若后台配置了 API Key（`transfer_api_key`），需在请求头携带 `X-API-Key` 或 `Authorization: Bearer <API_KEY>`（否则返回 `401`）。
+  - 批量模式单次最多 **20 条**（超限返回 `400`）；单 IP 限并发 2、每分钟最多 20 次请求 / 80 条链接（超限返回 `429`），受 IP 黑名单限制。
 
 **单条测活请求**:
 ```json
@@ -291,6 +296,7 @@ sequenceDiagram
 ### 6. 查询本地收益资源库
 
 - **接口地址**: `GET /api/v1/resources`
+- **访问限制**: 受后台“公开 API 开关”控制；若配置了 API Key，需携带 `X-API-Key` 或 `Authorization: Bearer <API_KEY>`；受单 IP 频控与黑名单保护。
 - **请求参数**:
   - `page` (int, 默认 1): 当前页码
   - `page_size` (int, 默认 10): 每页数量

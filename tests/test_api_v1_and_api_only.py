@@ -19,10 +19,13 @@ from src.utils.auth_utils import create_jwt_token
 class ApiV1AndApiOnlyTest(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
+        self._orig_testing = app.config.get("TESTING", False)
+        app.config["TESTING"] = True
         self.token = create_jwt_token()
         save_public_search_api_config(True)
 
     def tearDown(self):
+        app.config["TESTING"] = self._orig_testing
         # 恢复默认系统配置
         save_api_mode_config(api_only=False, enable_frontend=True, search_scope="all", transfer_api_key="")
         save_public_search_api_config(True)
