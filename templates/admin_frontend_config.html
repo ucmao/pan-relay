@@ -382,6 +382,7 @@
                                 value="{{ frontend_seo_config.home.keywords }}"
                                 oninput="scheduleSeoConfigSave()">
                         </div>
+                        <p class="text-xs text-slate-500">可用变量：<code>{site_name}</code></p>
                     </div>
 
                     <div class="rounded-xl border border-slate-200 p-4 space-y-3">
@@ -409,6 +410,7 @@
                                 value="{{ frontend_seo_config.search.keywords }}"
                                 oninput="scheduleSeoConfigSave()">
                         </div>
+                        <p class="text-xs text-slate-500">可用变量：<code>{query}</code>、<code>{site_name}</code></p>
                     </div>
                 </div>
                 <div class="rounded-xl border border-slate-200 p-4 space-y-3 mb-5">
@@ -510,13 +512,8 @@
                         oninput="scheduleSeoConfigSave()">{% for item in frontend_seo_config.friend_links['items'] %}{{ item.name }} | {{ item.url }}{% if not loop.last %}
 {% endif %}{% endfor %}</textarea>
                 </div>
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
-                    <p class="text-xs text-slate-500">搜索页模板支持 <code>{query}</code> 和
-                        <code>{site_name}</code>。
-                    </p>
-                    <div class="flex items-center gap-3 flex-shrink-0">
-                        <span id="seoSaveStatus" class="text-xs text-slate-400 font-medium"></span>
-                    </div>
+                <div class="flex items-center justify-end min-h-[18px]">
+                    <span id="seoSaveStatus" class="text-xs text-slate-400 font-medium"></span>
                 </div>
             </div>
         </section>
