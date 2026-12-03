@@ -57,6 +57,8 @@ class LinkCheckEngine:
                     cls._instance._init_engine()
         return cls._instance
 
+    _MAX_CACHE_SIZE = 2000
+
     def _init_engine(self):
         self._detectors = list(ALL_DETECTORS)
         self._cache: Dict[str, Tuple[Dict[str, Any], float]] = {}
@@ -64,7 +66,14 @@ class LinkCheckEngine:
         self._inflight: Dict[str, threading.Event] = {}
         self._inflight_results: Dict[str, Dict[str, Any]] = {}
         self._inflight_lock = threading.Lock()
-        self._session = requests.Session()
+        self._thread_local = threading.local()
+
+    def _get_direct_session(self) -> requests.Session:
+        sess = getattr(self._thread_local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            self._thread_local.session = sess
+        return sess
 
     def _run_detector(self, detector, url: str, pwd: Optional[str]) -> Dict[str, Any]:
         """
@@ -74,7 +83,7 @@ class LinkCheckEngine:
         """
         raw_proxy = _get_link_check_proxy()
         if not raw_proxy:
-            return detector.check(url, password=pwd, session=self._session)
+            return detector.check(url, password=pwd, session=self._get_direct_session())
 
         try:
             proxy_url = normalize_proxy_url(raw_proxy)
@@ -115,12 +124,14 @@ class LinkCheckEngine:
             return res.to_dict()
 
         canonical_key = extract_canonical_resource_key(url) or url
+        resolved_pwd = (password or extract_password_from_url(url) or "").strip()
+        cache_key = f"{canonical_key}|pwd={resolved_pwd}" if resolved_pwd else canonical_key
         now = time.time()
 
         # 1. 检查缓存
         if not force_refresh:
             with self._cache_lock:
-                cached_entry = self._cache.get(canonical_key)
+                cached_entry = self._cache.get(cache_key)
                 if cached_entry:
                     res_dict, expire_time = cached_entry
                     if now < expire_time:
@@ -128,27 +139,28 @@ class LinkCheckEngine:
                         copy_res["cache_hit"] = True
                         return copy_res
 
-        # 2. SingleFlight 防击穿：如果相同 canonical_key 正在检测中，等待其完成并复用
+        # 2. SingleFlight 防击穿：如果相同 cache_key 正在检测中，等待其完成并复用
         is_leader = False
         event = None
         with self._inflight_lock:
-            if canonical_key in self._inflight:
-                event = self._inflight[canonical_key]
+            if cache_key in self._inflight:
+                event = self._inflight[cache_key]
             else:
                 event = threading.Event()
-                self._inflight[canonical_key] = event
+                self._inflight[cache_key] = event
                 is_leader = True
 
         if not is_leader:
             # 伴随者等待领头请求完成
             event.wait(timeout=15)
             with self._cache_lock:
-                cached_entry = self._cache.get(canonical_key)
+                cached_entry = self._cache.get(cache_key)
                 if cached_entry:
-                    res_dict, _ = cached_entry
-                    copy_res = dict(res_dict)
-                    copy_res["cache_hit"] = True
-                    return copy_res
+                    res_dict, expire_time = cached_entry
+                    if time.time() < expire_time:
+                        copy_res = dict(res_dict)
+                        copy_res["cache_hit"] = True
+                        return copy_res
             return {
                 "state": STATE_UNCERTAIN,
                 "summary": "并发等待检测超时",
@@ -161,7 +173,7 @@ class LinkCheckEngine:
         # 3. 领头者执行真实网络探测
         try:
             detected_type = disk_type or match_netdisk_link(url)
-            pwd = password or extract_password_from_url(url)
+            pwd = resolved_pwd or None
 
             # 路由匹配合适的探测器
             matched_detector = None
@@ -190,19 +202,28 @@ class LinkCheckEngine:
             )
             res_dict = result_obj.to_dict()
 
-            # 计算缓存 TTL
+            # 计算缓存 TTL 并执行容量淘汰
             ttl = CACHE_TTL_OK if res_dict["state"] == STATE_OK else (
                 CACHE_TTL_BAD if res_dict["state"] == STATE_BAD else CACHE_TTL_OTHER
             )
             with self._cache_lock:
-                self._cache[canonical_key] = (res_dict, now + ttl)
+                if len(self._cache) >= self._MAX_CACHE_SIZE:
+                    expired_keys = [k for k, (_, exp) in self._cache.items() if now >= exp]
+                    for k in expired_keys:
+                        self._cache.pop(k, None)
+                    if len(self._cache) >= self._MAX_CACHE_SIZE:
+                        evict_n = max(1, self._MAX_CACHE_SIZE // 5)
+                        oldest_keys = sorted(self._cache.keys(), key=lambda k: self._cache[k][1])[:evict_n]
+                        for k in oldest_keys:
+                            self._cache.pop(k, None)
+                self._cache[cache_key] = (res_dict, now + ttl)
 
             return res_dict
 
         finally:
             event.set()
             with self._inflight_lock:
-                self._inflight.pop(canonical_key, None)
+                self._inflight.pop(cache_key, None)
 
     def check_links_batch(
         self,

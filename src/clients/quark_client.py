@@ -51,14 +51,17 @@ class QuarkPanClient(BasePanClient):
         )
 
     def store(
-        self, share_url: str, to_pdir_fid: str = "0"
+        self, share_url: str, to_pdir_fid: str = "0", password: Optional[str] = None
     ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+        from src.utils.netdisk_utils import extract_password_from_url
+
         pwd_id = self._extract_pwd_id(share_url)
         if not pwd_id:
             logger.error("夸克网盘链接解析失败: %s", share_url)
             return None, None, None
 
-        stoken = self.get_stoken(pwd_id)
+        passcode = (password or extract_password_from_url(share_url) or "").strip()
+        stoken = self.get_stoken(pwd_id, passcode=passcode)
         if not stoken:
             logger.error("夸克网盘获取 stoken 失败: %s", pwd_id)
             return None, None, None
@@ -127,11 +130,11 @@ class QuarkPanClient(BasePanClient):
         file_id_ret = cleaned_top_fids[0] if len(cleaned_top_fids) == 1 else json.dumps(cleaned_top_fids, ensure_ascii=False)
         return file_id_ret, file_name, share_link
 
-    def get_stoken(self, pwd_id: str) -> str:
+    def get_stoken(self, pwd_id: str, passcode: str = "") -> str:
         data = self._request(
             "POST",
             "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/token",
-            payload={"pwd_id": pwd_id, "passcode": ""},
+            payload={"pwd_id": pwd_id, "passcode": passcode or ""},
             params={"pr": "ucpro", "fr": "pc", "uc_param_str": "", "__dt": 405, "__t": generate_timestamp(13)},
         )
         if not data:

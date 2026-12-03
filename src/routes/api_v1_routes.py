@@ -32,11 +32,12 @@ from src.services.system_config_service import (
 from src.services.security_service import (
     check_request_security,
     check_link_check_security,
+    check_view_link_security,
     verify_api_key_if_configured,
     IPConcurrencyGuard,
     LinkCheckConcurrencyGuard,
 )
-from src.services.log_service import record_log, get_current_client_ip
+from src.services.log_service import get_current_client_ip
 from src.utils.netdisk_utils import FRONTEND_DISPLAY_NETDISK_OPTIONS, parse_netdisk_names
 
 
@@ -285,34 +286,32 @@ def api_transfer():
     title = data.get("title", "未命名资源")
     netdisk_name = (data.get("netdisk_name") or "").strip()
 
-    # API Key 校验
-    expected_api_key = get_transfer_api_key()
-    if expected_api_key:
-        req_key = (
-            request.headers.get("X-API-Key")
-            or request.headers.get("X-Api-Key")
-            or request.args.get("api_key")
-            or data.get("api_key")
+    # IP 黑名单与频率限流校验
+    sec_ok, sec_msg, sec_status = check_view_link_security()
+    if not sec_ok:
+        record_log(
+            log_type="api",
+            action="api.v1.transfer",
+            query_text=url,
+            status_code=sec_status,
+            error_message=sec_msg,
         )
-        if not req_key and request.headers.get("Authorization"):
-            auth = request.headers.get("Authorization", "")
-            if auth.startswith("Bearer "):
-                req_key = auth[7:].strip()
-            else:
-                req_key = auth.strip()
+        return jsonify({"success": False, "message": sec_msg}), sec_status
 
-        if not req_key or req_key != expected_api_key:
-            record_log(
-                log_type="api",
-                action="api.v1.transfer",
-                query_text=url,
-                status_code=401,
-                error_message="API Key 校验失败",
-            )
-            return jsonify({
-                "success": False,
-                "message": "API Key 校验失败，缺乏转存调用的有效授权",
-            }), 401
+    # API Key 恒定时间校验
+    auth_ok, auth_msg, auth_status = verify_api_key_if_configured(data)
+    if not auth_ok:
+        record_log(
+            log_type="api",
+            action="api.v1.transfer",
+            query_text=url,
+            status_code=auth_status,
+            error_message=auth_msg,
+        )
+        return jsonify({
+            "success": False,
+            "message": "API Key 校验失败，缺乏转存调用的有效授权",
+        }), auth_status
 
     if not url:
         record_log(

@@ -80,14 +80,28 @@ def get_cached_search_items(
     )
     if not cache_key:
         return None
+    candidate_keys = [cache_key]
+    # 若当前查询带了网盘过滤或前端过滤，可安全复用同 scope & limit 下更全量（未过滤）的缓存并在调用侧过滤
+    if target_clouds or frontend_filter:
+        broader_key = _build_search_cache_key(
+            keyword,
+            scope=scope,
+            target_clouds=None,
+            frontend_filter=False,
+            limit=limit,
+        )
+        if broader_key and broader_key not in candidate_keys:
+            candidate_keys.append(broader_key)
+
     now = time.time()
     with _SEARCH_CACHE_LOCK:
-        if cache_key in _SEARCH_CACHE:
-            ts, items = _SEARCH_CACHE[cache_key]
-            if now - ts < SEARCH_CACHE_TTL_SECONDS:
-                return [SearchResultItem.from_item(i) for i in items]
-            else:
-                del _SEARCH_CACHE[cache_key]
+        for key in candidate_keys:
+            if key in _SEARCH_CACHE:
+                ts, items = _SEARCH_CACHE[key]
+                if now - ts < SEARCH_CACHE_TTL_SECONDS:
+                    return [SearchResultItem.from_item(i) for i in items]
+                else:
+                    del _SEARCH_CACHE[key]
     return None
 
 

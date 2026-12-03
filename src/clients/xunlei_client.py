@@ -259,7 +259,12 @@ class XunleiPanClient(BasePanClient):
             return False
 
         if isinstance(file_ids, list):
-            normalized_ids = [str(x).strip() for x in file_ids if str(x).strip()]
+            normalized_ids = [
+                part.strip()
+                for x in file_ids
+                for part in str(x).split(",")
+                if part.strip()
+            ]
         elif isinstance(file_ids, str):
             normalized_ids = [item.strip() for item in file_ids.split(",") if item.strip()]
         else:

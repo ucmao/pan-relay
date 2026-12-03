@@ -218,7 +218,8 @@ class BaiduPanClient(BasePanClient):
 
             # 1. 尝试常规外部分享转存方式
             res = self._transfer_file(share_id, from_uk, [fs_id_list[0]], clean_target, surl=surl)
-            if res:
+            trans_ok = res[0] if isinstance(res, tuple) else res
+            if trans_ok:
                 logger.info("百度网盘已向目录 %s 成功转存引流文件 (surl=%s)", clean_target, surl)
                 return True
 

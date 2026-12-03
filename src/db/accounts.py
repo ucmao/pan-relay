@@ -113,6 +113,7 @@ def update_account(account_id: int, data: Dict[str, Any]) -> bool:
             params.append(val)
 
     if not updates:
+        conn.close()
         return True
 
     updates.append("updated_at = CURRENT_TIMESTAMP")

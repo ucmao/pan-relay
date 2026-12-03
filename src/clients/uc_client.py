@@ -130,8 +130,8 @@ class UcPanClient(BasePanClient):
         # 广告过滤与净化
         cleaned_top_fids = self._clean_ad_files_and_folders(save_as_top_fids)
         if not cleaned_top_fids:
-            logger.info("UC 网盘清理后无剩余文件或全部为顶级广告，回退使用原始转存文件")
-            cleaned_top_fids = save_as_top_fids
+            logger.warning("UC 网盘转存内容全为广告，已删除并终止分享")
+            return None, None, None
 
         # 尝试植入个人自定义引流广告 (若已配置并启用)
         for top_fid in cleaned_top_fids:

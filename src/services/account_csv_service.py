@@ -217,7 +217,7 @@ def import_accounts_from_csv(
     cred_headers = {"凭据内容", "凭证内容", "凭据", "凭证", "cookie", "token", "credential", "credentials", "cookies"}
     prio_headers = {"优先级", "priority"}
     weight_headers = {"轮询权重", "权重", "weight"}
-    active_headers = {"是否启用", "启用", "状态", "is_active", "active", "enabled"}
+    active_headers = {"是否启用", "启用", "is_active", "active", "enabled"}
 
     has_header = False
     for idx, col in enumerate(first_row):

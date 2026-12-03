@@ -113,8 +113,14 @@ def _request_api(api_config):
         except json.JSONDecodeError:
             return requests.get(url, verify=False, timeout=5, proxies=proxies)
     if method == "post":
-        headers = {"Content-Type": "application/json"}
-        return requests.post(url, data=request_body, headers=headers, verify=False, timeout=5, proxies=proxies)
+        headers = {"Content-Type": "application/json; charset=utf-8"}
+        if isinstance(request_body, dict):
+            payload = json.dumps(request_body, ensure_ascii=False).encode("utf-8")
+        elif isinstance(request_body, str):
+            payload = request_body.encode("utf-8")
+        else:
+            payload = request_body
+        return requests.post(url, data=payload, headers=headers, verify=False, timeout=5, proxies=proxies)
     raise ValueError(f"不支持的 HTTP 方法: {method}")
 
 
@@ -224,7 +230,7 @@ def test_single_api(
             extracted_data = extract_from_json(response.text, response_rule)
             if bool(extracted_data):
                 response_time_ms = int((time.time() - start_time) * 1000)
-                if api_id != "未知ID" and api_id.isdigit():
+                if update_status and api_id != "未知ID" and api_id.isdigit():
                     update_api_status_in_db(api_id, "healthy", response_time_ms)
                 logger.info(
                     "API %s (ID:%s) 使用关键词“%s”测试成功，耗时: %sms",
@@ -256,7 +262,7 @@ def test_single_api(
 
     if saw_no_data:
         # 接口可访问且明确表示无搜索结果，不应误判为故障或自动禁用。
-        if api_id != "未知ID" and api_id.isdigit():
+        if update_status and api_id != "未知ID" and api_id.isdigit():
             update_api_status_in_db(api_id, "healthy", response_time_ms)
         logger.info("API %s (ID:%s) 所有测试关键词均无结果，保留为正常状态。", url, api_id)
         return _test_result(
@@ -265,7 +271,7 @@ def test_single_api(
             "no_data",
         )
 
-    if api_id != "未知ID" and api_id.isdigit():
+    if update_status and api_id != "未知ID" and api_id.isdigit():
         update_api_status_in_db(api_id, "unhealthy", response_time_ms)
     logger.error("API %s (ID:%s) 多关键词测试均失败: %s，健康状态已标记为异常。", url, api_id, last_error)
     return _test_result(

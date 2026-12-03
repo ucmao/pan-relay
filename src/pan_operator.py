@@ -2,7 +2,7 @@ import json
 import logging
 import threading
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from src.clients import (
     AliyunPanClient,
@@ -31,14 +31,40 @@ logger = logging.getLogger(__name__)
 _TRANSFER_LOCKS: Dict[str, threading.Lock] = {}
 _TRANSFER_LOCKS_MUTEX = threading.Lock()
 _TRANSFERRED_URL_CACHE: Dict[str, Dict[str, Any]] = {}
+_MAX_TRANSFER_LOCKS = 2000
+_MAX_TRANSFERRED_URL_CACHE = 1000
 
 
 def _get_transfer_lock(url: str) -> threading.Lock:
     clean_url = str(url or "").strip()
     with _TRANSFER_LOCKS_MUTEX:
         if clean_url not in _TRANSFER_LOCKS:
+            if len(_TRANSFER_LOCKS) >= _MAX_TRANSFER_LOCKS:
+                idle_keys = [k for k, lk in _TRANSFER_LOCKS.items() if not lk.locked()]
+                for k in idle_keys[: max(1, len(idle_keys) // 2)]:
+                    _TRANSFER_LOCKS.pop(k, None)
             _TRANSFER_LOCKS[clean_url] = threading.Lock()
         return _TRANSFER_LOCKS[clean_url]
+
+
+def _get_cached_transfer(url: str) -> Optional[Dict[str, Any]]:
+    with _TRANSFER_LOCKS_MUTEX:
+        val = _TRANSFERRED_URL_CACHE.get(url)
+        return dict(val) if isinstance(val, dict) else None
+
+
+def _set_cached_transfer(url: str, record: Dict[str, Any]) -> None:
+    with _TRANSFER_LOCKS_MUTEX:
+        if len(_TRANSFERRED_URL_CACHE) >= _MAX_TRANSFERRED_URL_CACHE and url not in _TRANSFERRED_URL_CACHE:
+            evict_n = max(1, _MAX_TRANSFERRED_URL_CACHE // 5)
+            for k in list(_TRANSFERRED_URL_CACHE.keys())[:evict_n]:
+                _TRANSFERRED_URL_CACHE.pop(k, None)
+        _TRANSFERRED_URL_CACHE[url] = dict(record)
+
+
+def _pop_cached_transfer(url: str) -> None:
+    with _TRANSFER_LOCKS_MUTEX:
+        _TRANSFERRED_URL_CACHE.pop(url, None)
 
 # --- 工具函数：凭证校验 ---
 
@@ -283,20 +309,20 @@ def create_share(share_data):
         with lock:
             # Double-check: 若无 id 的搜索发现场景，先检查内存缓存或数据库是否已被其他并发线程转存成功
             if not has_id:
-                if share_url in _TRANSFERRED_URL_CACHE:
-                    cached = _TRANSFERRED_URL_CACHE[share_url]
+                cached = _get_cached_transfer(share_url)
+                if cached:
                     target_link = cached.get("share_link") or cached.get("share_url")
                     if target_link:
                         existing = get_resource_by_share_link(target_link)
                         if existing and existing.get("file_id"):
                             logger.info(f"并发防击穿: 资源已由其他线程转存完成 (命中内存缓存: {share_url})")
                             return cached
-                    _TRANSFERRED_URL_CACHE.pop(share_url, None)
+                    _pop_cached_transfer(share_url)
 
                 existing = get_resource_by_share_link(share_url)
                 if existing and existing.get("file_id") and existing.get("share_link"):
                     logger.info(f"并发防击穿: 资源已由其他线程转存入库 ({share_url})")
-                    _TRANSFERRED_URL_CACHE[share_url] = existing
+                    _set_cached_transfer(share_url, existing)
                     return existing
 
             # 3.1 前置免登录测活检查 (避免死链无效提交给网盘造成风控或报错)
@@ -376,7 +402,7 @@ def create_share(share_data):
                     'is_replaced': 1,
                     'origin_type': 'relay',
                 }
-                _TRANSFERRED_URL_CACHE[share_url] = updated_record
+                _set_cached_transfer(share_url, updated_record)
                 return updated_record
             else:
                 # 场景 B: 转存新资源，统一持久化入库到 resources (我的资源管理)
@@ -401,7 +427,7 @@ def create_share(share_data):
                 if new_id:
                     new_record['id'] = new_id
 
-                _TRANSFERRED_URL_CACHE[share_url] = new_record
+                _set_cached_transfer(share_url, new_record)
                 return new_record
 
     except Exception as e:
