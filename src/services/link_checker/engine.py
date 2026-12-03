@@ -68,6 +68,10 @@ class LinkCheckEngine:
         self._inflight_lock = threading.Lock()
         self._thread_local = threading.local()
 
+    @property
+    def _session(self) -> requests.Session:
+        return self._get_direct_session()
+
     def _get_direct_session(self) -> requests.Session:
         sess = getattr(self._thread_local, "session", None)
         if sess is None:

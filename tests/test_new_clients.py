@@ -72,40 +72,30 @@ class TestNewPanClients(unittest.TestCase):
         """测试光鸭云盘转存与删除 mock"""
         client = GuangyaPanClient("fake_token")
 
-        # Mock GET share detail
-        mock_resp_detail = MagicMock()
-        mock_resp_detail.status_code = 200
-        mock_resp_detail.json.return_value = {
-            "code": 0,
-            "pass_code_token": "token_abc",
-            "files": [{"id": "f_1", "name": "test_video.mp4"}],
-        }
+        def _json_resp(payload):
+            r = MagicMock()
+            r.status_code = 200
+            r.json.return_value = payload
+            return r
 
-        # Mock POST restore
-        mock_resp_restore = MagicMock()
-        mock_resp_restore.status_code = 200
-        mock_resp_restore.json.return_value = {"code": 0, "file_ids": ["f_1"]}
+        mock_request.side_effect = [
+            _json_resp({"msg": "success", "data": {"accessToken": "token_abc"}}),
+            _json_resp({"msg": "success", "data": {"list": [{"fileId": "f_src", "fileName": "test_video.mp4"}]}}),
+            _json_resp({"msg": "success", "data": {"list": []}}),  # before _list_dir
+            _json_resp({"code": 0, "msg": "success", "data": {"taskId": "task_1"}}),  # restore_share
+            _json_resp({"msg": "success", "data": {"status": 2}}),  # get_task_status
+            _json_resp({"msg": "success", "data": {"list": [{"fileId": "f_1", "fileName": "test_video.mp4"}]}}),  # after _list_dir
+            _json_resp({"msg": "success", "data": {"shareUrl": "https://www.guangyapan.com/s/new_share_123"}}),  # share_file
+        ]
 
-        # Mock POST create share
-        mock_resp_share = MagicMock()
-        mock_resp_share.status_code = 200
-        mock_resp_share.json.return_value = {
-            "code": 0,
-            "data": {"share_url": "https://www.guangyapan.com/s/new_share_123"},
-        }
-
-        mock_request.side_effect = [mock_resp_detail, mock_resp_restore, mock_resp_share]
-
-        fid, fname, share_url = client.store("https://www.guangyapan.com/s/gy123456")
+        with patch.object(client, "add_ad", return_value=False):
+            fid, fname, share_url = client.store("https://www.guangyapan.com/s/1943272397_user123")
         self.assertIn("f_1", fid)
         self.assertEqual(fname, "test_video.mp4")
         self.assertEqual(share_url, "https://www.guangyapan.com/s/new_share_123")
 
         # Mock Delete
-        mock_resp_del = MagicMock()
-        mock_resp_del.status_code = 200
-        mock_resp_del.json.return_value = {"code": 0}
-        mock_request.side_effect = [mock_resp_del]
+        mock_request.side_effect = [_json_resp({"code": 0, "msg": "success"})]
 
         del_ok = client.del_file("f_1")
         self.assertTrue(del_ok)

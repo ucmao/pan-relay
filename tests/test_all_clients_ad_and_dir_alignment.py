@@ -135,8 +135,12 @@ class TestAllClientsAdAndDirAlignment(unittest.TestCase):
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.json.side_effect = [
-            {"files": [{"id": "gy_ad_fid_1"}], "pass_code_token": "token_123"},
-            {"code": 0, "data": {"file_ids": ["gy_ad_fid_1"]}},
+            {"msg": "success", "data": {"accessToken": "token_123"}},
+            {"msg": "success", "data": {"list": [{"fileId": "gy_ad_fid_src", "fileName": "引流.txt"}]}},
+            {"msg": "success", "data": {"list": []}},
+            {"code": 0, "msg": "success", "data": {"taskId": "task_ad"}},
+            {"msg": "success", "data": {"status": 2}},
+            {"msg": "success", "data": {"list": [{"fileId": "gy_ad_fid_1", "fileName": "引流.txt"}]}},
         ]
         mock_req.return_value = mock_resp
 

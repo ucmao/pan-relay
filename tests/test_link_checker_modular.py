@@ -333,28 +333,30 @@ class ModularLinkCheckerTest(unittest.TestCase):
         res_lock = check_link("https://pan.wkbrowser.com/s/wukonglock", force_refresh=True)
         self.assertEqual(STATE_LOCKED, res_lock["state"])
 
-    @patch("requests.Session.get")
-    def test_guangya_detector(self, mock_get):
+    @patch("requests.Session.post")
+    def test_guangya_detector(self, mock_post):
         resp_ok = MagicMock()
+        resp_ok.status_code = 200
         resp_ok.json.return_value = {
-            "code": 0,
-            "files": [{"id": "g1", "name": "photo.png"}],
+            "msg": "success",
+            "data": {"totalFileNum": 1, "title": "photo.png"},
         }
-        mock_get.return_value = resp_ok
+        mock_post.return_value = resp_ok
 
-        res_ok = check_link("https://www.guangyapan.com/s/guangya123", force_refresh=True)
+        res_ok = check_link("https://www.guangyapan.com/s/1943272397_guangya123", force_refresh=True)
         self.assertEqual(STATE_OK, res_ok["state"])
         self.assertEqual(1, res_ok["file_count"])
 
         # 空列表
         resp_empty = MagicMock()
+        resp_empty.status_code = 200
         resp_empty.json.return_value = {
-            "code": 0,
-            "files": [],
+            "msg": "success",
+            "data": {"totalFileNum": 0, "title": "empty"},
         }
-        mock_get.return_value = resp_empty
+        mock_post.return_value = resp_empty
 
-        res_empty = check_link("https://www.guangyapan.com/s/guangyaempty", force_refresh=True)
+        res_empty = check_link("https://www.guangyapan.com/s/1943272397_guangyaempty", force_refresh=True)
         self.assertEqual(STATE_BAD, res_empty["state"])
         self.assertEqual(0, res_empty["file_count"])
 

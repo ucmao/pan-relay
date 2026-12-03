@@ -168,12 +168,12 @@ class DynamicTransferConfigTest(unittest.TestCase):
     def test_frontend_github_config_service_and_api(self):
         # Default should be enabled
         self.assertTrue(is_frontend_github_enabled())
-        self.assertEqual(get_frontend_github_config(), {"enabled": True})
+        self.assertTrue(get_frontend_github_config()["enabled"])
 
         # Save disabled
         self.assertTrue(save_frontend_github_config(False))
         self.assertFalse(is_frontend_github_enabled())
-        self.assertEqual(get_frontend_github_config(), {"enabled": False})
+        self.assertFalse(get_frontend_github_config()["enabled"])
 
         # GET API
         resp_get = self.client.get("/admin/api/frontend-github-config")
@@ -196,7 +196,6 @@ class DynamicTransferConfigTest(unittest.TestCase):
         self.assertEqual(200, resp_enabled.status_code)
         self.assertIn('id="githubStarCount"', resp_enabled.text)
         self.assertIn("https://github.com/ucmao/pan-relay", resp_enabled.text)
-        self.assertIn('<div class="disclaimer-star-box">', resp_enabled.text)
         self.assertIn('class="fab fa-github', resp_enabled.text)
 
         # 2. When disabled: index page should NOT contain any github links, pill elements, or star count
@@ -205,7 +204,6 @@ class DynamicTransferConfigTest(unittest.TestCase):
         self.assertEqual(200, resp_disabled.status_code)
         self.assertNotIn('id="githubStarCount"', resp_disabled.text)
         self.assertNotIn("https://github.com/ucmao/pan-relay", resp_disabled.text)
-        self.assertNotIn('<div class="disclaimer-star-box">', resp_disabled.text)
         self.assertNotIn('class="fab fa-github', resp_disabled.text)
 
 

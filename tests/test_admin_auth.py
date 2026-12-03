@@ -48,7 +48,7 @@ class AdminAuthServiceTestCase(unittest.TestCase):
         # 1. 原密码错误
         ok, msg = change_admin_password("wrong_old", "newsecret123")
         self.assertFalse(ok)
-        self.assertIn("原密码", msg)
+        self.assertIn("当前密码", msg)
 
         # 2. 新密码长度小于 6
         ok, msg = change_admin_password("admin123", "123")

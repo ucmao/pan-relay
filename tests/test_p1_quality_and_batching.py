@@ -186,7 +186,7 @@ class TestP1QualityAndBatching(unittest.TestCase):
         client = BaiduPanClient("BDUSS=fake_baidu_cookie;")
         mock_parse.return_value = ("test_surl", "")
         mock_info.return_value = ("share_id", "uk", ["12345"], ["学习资料"])
-        mock_transfer.return_value = 99999
+        mock_transfer.return_value = (99999, "/学习资料")
         mock_get_id.return_value = 99999
         mock_share.return_value = "https://pan.baidu.com/s/1newshare?pwd=1234"
 
