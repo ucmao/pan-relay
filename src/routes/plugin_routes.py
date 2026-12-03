@@ -72,14 +72,7 @@ def get_admin_plugins_api():
     """
     获取系统中所有插件列表及元数据 (管理员接口)
     """
-    plugins = plugin_manager.get_all_plugins()
-    data = [_enrich_plugin_dict(p) for p in plugins]
-    return jsonify({
-        "success": True,
-        "total": len(data),
-        "enabled_count": len([p for p in plugins if p.is_enabled]),
-        "plugins": data,
-    })
+    return _list_plugins_response()
 
 
 @plugin_bp.route("/admin/api/plugins/<plugin_name>/toggle", methods=["POST"])
@@ -88,7 +81,7 @@ def toggle_admin_plugin_api(plugin_name):
     """
     切换指定插件的启用/停用状态 (管理员接口)
     """
-    return toggle_plugin_api(plugin_name)
+    return _toggle_plugin_response(plugin_name)
 
 
 @plugin_bp.route("/admin/api/plugins/<plugin_name>/test", methods=["POST"])
@@ -97,7 +90,7 @@ def test_admin_plugin_api(plugin_name):
     """
     在线测试单个插件搜索 (管理员接口)
     """
-    return test_plugin_api(plugin_name)
+    return _test_plugin_response(plugin_name)
 
 
 @plugin_bp.route("/admin/api/plugins/<plugin_name>/health", methods=["GET"])
@@ -106,7 +99,7 @@ def health_admin_plugin_api(plugin_name):
     """
     检查指定插件连通性与健康度 (管理员接口)
     """
-    return health_plugin_api(plugin_name)
+    return _health_plugin_response(plugin_name)
 
 
 @plugin_bp.route("/admin/api/plugins/enable-all", methods=["POST"])
@@ -238,21 +231,7 @@ def test_batch_admin_plugins_api():
 
 
 
-def _enrich_plugin_dict(plugin):
-    d = plugin.to_dict()
-    settings = get_plugin_settings()
-    if plugin.name in settings:
-        h = settings[plugin.name].get("health")
-        if h:
-            d["health"] = h
-    return d
-
-
-@plugin_bp.route("/api/plugins", methods=["GET"])
-def get_plugins_api():
-    """
-    获取系统中所有已发现并注册的插件列表及元数据
-    """
+def _list_plugins_response():
     plugins = plugin_manager.get_all_plugins()
     data = [_enrich_plugin_dict(p) for p in plugins]
     return jsonify({
@@ -263,11 +242,7 @@ def get_plugins_api():
     })
 
 
-@plugin_bp.route("/api/plugins/<plugin_name>/toggle", methods=["POST"])
-def toggle_plugin_api(plugin_name):
-    """
-    切换指定插件的启用/停用状态
-    """
+def _toggle_plugin_response(plugin_name):
     plugin = plugin_manager.get_plugin(plugin_name)
     if not plugin:
         return jsonify({"success": False, "message": f"未找到插件: {plugin_name}"}), 404
@@ -294,11 +269,7 @@ def toggle_plugin_api(plugin_name):
     })
 
 
-@plugin_bp.route("/api/plugins/<plugin_name>/test", methods=["POST"])
-def test_plugin_api(plugin_name):
-    """
-    测试单个插件的搜索能力
-    """
+def _test_plugin_response(plugin_name):
     plugin = plugin_manager.get_plugin(plugin_name)
     if not plugin:
         return jsonify({"success": False, "message": f"未找到插件: {plugin_name}"}), 404
@@ -369,11 +340,7 @@ def test_plugin_api(plugin_name):
     }), 500
 
 
-@plugin_bp.route("/api/plugins/<plugin_name>/health", methods=["GET"])
-def health_plugin_api(plugin_name):
-    """
-    检查指定插件的连通性与健康度
-    """
+def _health_plugin_response(plugin_name):
     plugin = plugin_manager.get_plugin(plugin_name)
     if not plugin:
         return jsonify({"success": False, "message": f"未找到插件: {plugin_name}"}), 404
@@ -400,3 +367,39 @@ def health_plugin_api(plugin_name):
             "healthy": False,
             "message": str(e),
         })
+
+
+@plugin_bp.route("/api/plugins", methods=["GET"])
+@token_required
+def get_plugins_api():
+    """
+    获取系统中所有已发现并注册的插件列表及元数据
+    """
+    return _list_plugins_response()
+
+
+@plugin_bp.route("/api/plugins/<plugin_name>/toggle", methods=["POST"])
+@token_required
+def toggle_plugin_api(plugin_name):
+    """
+    切换指定插件的启用/停用状态
+    """
+    return _toggle_plugin_response(plugin_name)
+
+
+@plugin_bp.route("/api/plugins/<plugin_name>/test", methods=["POST"])
+@token_required
+def test_plugin_api(plugin_name):
+    """
+    测试单个插件的搜索能力
+    """
+    return _test_plugin_response(plugin_name)
+
+
+@plugin_bp.route("/api/plugins/<plugin_name>/health", methods=["GET"])
+@token_required
+def health_plugin_api(plugin_name):
+    """
+    检查指定插件的连通性与健康度
+    """
+    return _health_plugin_response(plugin_name)

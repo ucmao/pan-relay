@@ -78,6 +78,13 @@ class PluginSystemTest(unittest.TestCase):
         self.assertIsInstance(results, list)
 
     def test_plugin_routes_api(self):
+        # 未登录访问旧插件接口必须被拒绝
+        unauth_resp = self.client.get("/api/plugins")
+        self.assertIn(unauth_resp.status_code, (401, 302))
+
+        from src.utils.auth_utils import create_jwt_token
+        self.client.set_cookie("token", create_jwt_token())
+
         resp = self.client.get("/api/plugins")
         self.assertEqual(200, resp.status_code)
         data = resp.get_json()

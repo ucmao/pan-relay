@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 import requests
 
-from ..base import BaseDetector, contains_any
+from ..base import BaseDetector, contains_any, is_allowed_http_url, safe_get_allowed_url
 from ..constants import STATE_OK, STATE_BAD, STATE_LOCKED, STATE_UNCERTAIN
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,8 @@ class UCDetector(BaseDetector):
         password: Optional[str] = None,
         session: Optional[requests.Session] = None,
     ) -> Dict[str, Any]:
+        if not is_allowed_http_url(url, self.domain_patterns):
+            return {"state": STATE_UNCERTAIN, "summary": "无法解析UC网盘分享码"}
         match = re.search(r"(?:drive\.uc\.cn|pan\.uc\.cn)/s/([a-zA-Z0-9_-]+)", url)
         if not match:
             return {"state": STATE_UNCERTAIN, "summary": "无法解析UC网盘分享码"}
@@ -32,7 +34,7 @@ class UCDetector(BaseDetector):
             "User-Agent": "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36",
         })
         try:
-            resp = sess.get(url, headers=headers, timeout=8, allow_redirects=True)
+            resp = safe_get_allowed_url(sess, url, self.domain_patterns, headers=headers, timeout=8)
             text = resp.text
         except Exception as e:
             return {"state": STATE_UNCERTAIN, "summary": f"UC请求失败: {e}"}
