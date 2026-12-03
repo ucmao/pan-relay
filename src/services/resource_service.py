@@ -125,6 +125,8 @@ def delete_resource_and_share(resource_id: int, delete_netdisk_file: bool = Fals
             share_data = {
                 "share_url": resource["share_link"],
                 "file_id": resource["file_id"],
+                "cloud_name": resource.get("cloud_name"),
+                "account_id": resource.get("account_id"),
             }
             del_share(share_data)
             logger.info(f"调用del_share物理删除网盘资源文件: {resource['share_link']}")

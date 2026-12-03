@@ -614,7 +614,7 @@ def delete_resource_by_id(resource_id: int) -> Tuple[bool, str, Optional[Dict[st
     try:
         cursor = conn.cursor(as_dict=True)
 
-        check_sql = "SELECT share_link, file_id FROM resources WHERE id = ?"
+        check_sql = "SELECT share_link, file_id, cloud_name, account_id FROM resources WHERE id = ?"
         cursor.execute(check_sql, (resource_id,))
         resource = cursor.fetchone()
         if not resource:
@@ -887,7 +887,7 @@ def get_dead_resources(limit: int = 100) -> List[Dict[str, Any]]:
     try:
         cursor = conn.cursor(as_dict=True)
         sql = """
-        SELECT id, file_id, name, share_link, cloud_name, type, remarks, origin_type, health_status, health_message, checked_at
+        SELECT id, file_id, name, share_link, cloud_name, account_id, type, remarks, origin_type, health_status, health_message, checked_at
         FROM resources
         WHERE health_status = 'bad'
         ORDER BY id ASC

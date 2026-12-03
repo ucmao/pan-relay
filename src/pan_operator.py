@@ -162,7 +162,8 @@ def _execute_delete(client, file_id: Any) -> bool:
 
 
 def _handle_netdisk_operation(client_class, client_credential, share_url, to_pdir_path: str = '/', 
-                              operation: str = 'store', file_id: str = None, password: str = None):
+                              operation: str = 'store', file_id: str = None, password: str = None,
+                              reraise: bool = False):
     """
     通用网盘操作处理器（转存或删除，兼容直接传入 client 实例或 class+credential，方便测试 Mock）。
     """
@@ -177,6 +178,8 @@ def _handle_netdisk_operation(client_class, client_credential, share_url, to_pdi
             return _execute_delete(client, file_id)
     except Exception as e:
         logger.exception(f"[{getattr(client_class, '__name__', 'NetdiskClient')}] 接口调用异常: {e}")
+        if reraise:
+            raise
         return (None, None, None) if operation == 'store' else False
 
 
@@ -322,13 +325,20 @@ def create_share(share_data):
                 try:
                     target_pdir = _resolve_target_dir(client, target_dir_name=target_dir_name)
                     f_id, f_name, s_url = _handle_netdisk_operation(
-                        client.__class__, client, share_url, to_pdir_path=target_pdir, operation="store", password=resolved_pwd
+                        client.__class__,
+                        client,
+                        share_url,
+                        to_pdir_path=target_pdir,
+                        operation="store",
+                        password=resolved_pwd,
+                        reraise=True,
                     )
                     if s_url and f_id:
                         new_file_id, file_name, new_share_url = f_id, f_name, s_url
                         used_account = account
                         pool_mgr.report_success(account.get("id"))
                         break
+                    pool_mgr.report_failure(account.get("id"), "转存未返回有效分享链接", is_fatal=False)
                 except Exception as store_err:
                     err_msg = str(store_err)
                     logger.warning(
@@ -345,18 +355,19 @@ def create_share(share_data):
 
             # 5. 数据库同步与缓存更新
             account_id = used_account.get("id") if used_account else None
+            normalized_file_id = _normalize_file_id(new_file_id)
             if has_id:
                 # 场景 A: 已有记录更新链接
                 update_share_link(
                     share_id,
                     new_share_url,
-                    new_file_id,
+                    normalized_file_id,
                     account_id=account_id,
                     origin_type="relay",
                 )
                 updated_record = {
                     'id': share_id,
-                    'file_id': _normalize_file_id(new_file_id),
+                    'file_id': normalized_file_id,
                     'name': share_data.get('name') or share_data.get('title') or file_name or title,
                     'share_link': new_share_url,
                     'share_url': new_share_url,

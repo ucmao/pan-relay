@@ -154,13 +154,13 @@ class AccountPoolManager:
         if not accounts:
             return []
 
-        # 容量过滤：如果配置了最小剩余空间要求，过滤空间不足的账号
+        # 容量过滤：如果配置了最小剩余空间要求，过滤空间不足的账号（总空间 <= 0 视为未知容量放行）
         if min_left_space_bytes > 0:
             filtered = [
                 acc
                 for acc in accounts
-                if acc.get("left_space_bytes", 0) <= 0
-                or acc.get("left_space_bytes", 0) >= min_left_space_bytes
+                if (acc.get("total_space_bytes", 0) or 0) <= 0
+                or (acc.get("left_space_bytes", 0) or 0) >= min_left_space_bytes
             ]
             if filtered:
                 return filtered

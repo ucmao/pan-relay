@@ -200,12 +200,22 @@ def cleanup_dead_resources(dry_run: bool = False, limit: int = 100) -> Dict[str,
             # 只有系统自动转存中转的资源才去网盘物理删除；用户手动录入或批量导入的外部资源跳过网盘删除
             if origin_type == "relay" and (share_url or file_id):
                 try:
-                    del_share({"share_url": share_url, "file_id": file_id})
+                    del_share({
+                        "share_url": share_url,
+                        "file_id": file_id,
+                        "cloud_name": item.get("cloud_name"),
+                        "account_id": item.get("account_id"),
+                    })
                 except Exception as exc:
                     logger.warning(f"清理失效资源物理网盘文件异常 (ID={res_id}): {exc}")
 
             try:
                 delete_resource_by_id(res_id)
+                try:
+                    from src.db.temp_shares import mark_temp_share_deleted_by_url_or_file
+                    mark_temp_share_deleted_by_url_or_file(url=share_url, file_id=file_id)
+                except Exception as temp_exc:
+                    logger.warning(f"同步标记 temp_share 删除状态异常 (ID={res_id}): {temp_exc}")
                 cleaned_count += 1
             except Exception as exc:
                 logger.error(f"从数据库删除失效资源记录失败 (ID={res_id}): {exc}")

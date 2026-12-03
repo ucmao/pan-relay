@@ -131,10 +131,10 @@ def get_dashboard_summary(days: int = 7) -> Dict[str, Any]:
                 cursor.execute("SELECT COUNT(*) AS enabled FROM api_config WHERE is_enabled = 1")
                 summary["sources"]["api"]["enabled_count"] = cursor.fetchone()["enabled"]
 
-                cursor.execute("SELECT COUNT(*) AS healthy FROM api_config WHERE status = 'healthy'")
+                cursor.execute("SELECT COUNT(*) AS healthy FROM api_config WHERE is_enabled = 1 AND status = 'healthy'")
                 summary["sources"]["api"]["healthy_count"] = cursor.fetchone()["healthy"]
 
-                cursor.execute("SELECT COUNT(*) AS unhealthy FROM api_config WHERE status = 'unhealthy'")
+                cursor.execute("SELECT COUNT(*) AS unhealthy FROM api_config WHERE is_enabled = 1 AND status = 'unhealthy'")
                 summary["sources"]["api"]["unhealthy_count"] = cursor.fetchone()["unhealthy"]
 
                 cursor.execute(
@@ -152,7 +152,7 @@ def get_dashboard_summary(days: int = 7) -> Dict[str, Any]:
                 cursor.execute("SELECT COUNT(*) AS enabled FROM telegram_channel WHERE is_enabled = 1")
                 summary["sources"]["telegram"]["enabled_count"] = cursor.fetchone()["enabled"]
 
-                cursor.execute("SELECT COUNT(*) AS healthy FROM telegram_channel WHERE health_status = 'success'")
+                cursor.execute("SELECT COUNT(*) AS healthy FROM telegram_channel WHERE is_enabled = 1 AND health_status = 'healthy'")
                 summary["sources"]["telegram"]["healthy_count"] = cursor.fetchone()["healthy"]
 
             except Exception as e:
@@ -185,8 +185,9 @@ def get_dashboard_summary(days: int = 7) -> Dict[str, Any]:
         + summary["sources"]["telegram"]["healthy_count"]
     )
     if total_active_sources > 0:
-        summary["sources"]["overall_health_rate"] = round(
-            (total_healthy_sources / total_active_sources) * 100, 1
+        summary["sources"]["overall_health_rate"] = min(
+            round((total_healthy_sources / total_active_sources) * 100, 1),
+            100.0,
         )
     else:
         summary["sources"]["overall_health_rate"] = 100.0
