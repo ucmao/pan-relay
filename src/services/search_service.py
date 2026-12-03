@@ -15,7 +15,12 @@ from src.db.resources import search_resources_by_title_terms, search_resources_a
 from src.models.search_item import SearchResultItem
 from src.services.plugin_manager import plugin_manager
 from src.services.sensitive_word_service import check_input_keyword, filter_search_results
-from src.services.system_config_service import get_allowed_frontend_netdisks, get_api_proxy, get_title_filter_mode
+from src.services.system_config_service import (
+    get_ad_filter_config,
+    get_allowed_frontend_netdisks,
+    get_api_proxy,
+    get_title_filter_mode,
+)
 from src.services.ad_filter_service import is_ad_filename
 from src.services.telegram_search_service import search_telegram_channel
 from src.db.telegram_channels import get_enabled_channel_names
@@ -38,26 +43,71 @@ _SEARCH_CACHE_LOCK = threading.Lock()
 SEARCH_CACHE_TTL_SECONDS = 300  # 默认缓存 5 分钟 (300 秒)
 
 
-def get_cached_search_items(keyword: str) -> Optional[List[SearchResultItem]]:
-    """读取未过期的搜索结果缓存"""
+def _build_search_cache_key(
+    keyword: str,
+    scope: str = "all",
+    target_clouds: Optional[List[str]] = None,
+    frontend_filter: bool = False,
+    limit: Optional[int] = None,
+) -> str:
+    """构建包含查询维度的搜索缓存键，避免不同 scope/网盘/限额/过滤模式互相污染。"""
     clean_kw = str(keyword or "").strip().lower()
     if not clean_kw:
+        return ""
+    clean_scope = str(scope or "all").strip().lower()
+    clouds_key = ",".join(
+        sorted({str(c).strip().lower() for c in (target_clouds or []) if str(c).strip()})
+    )
+    fe_key = "1" if frontend_filter else "0"
+    limit_key = str(int(limit)) if (limit is not None and int(limit) > 0) else "all"
+    return f"{clean_kw}|s={clean_scope}|c={clouds_key}|fe={fe_key}|l={limit_key}"
+
+
+def get_cached_search_items(
+    keyword: str,
+    scope: str = "all",
+    target_clouds: Optional[List[str]] = None,
+    frontend_filter: bool = False,
+    limit: Optional[int] = None,
+) -> Optional[List[SearchResultItem]]:
+    """读取未过期的搜索结果缓存"""
+    cache_key = _build_search_cache_key(
+        keyword,
+        scope=scope,
+        target_clouds=target_clouds,
+        frontend_filter=frontend_filter,
+        limit=limit,
+    )
+    if not cache_key:
         return None
     now = time.time()
     with _SEARCH_CACHE_LOCK:
-        if clean_kw in _SEARCH_CACHE:
-            ts, items = _SEARCH_CACHE[clean_kw]
+        if cache_key in _SEARCH_CACHE:
+            ts, items = _SEARCH_CACHE[cache_key]
             if now - ts < SEARCH_CACHE_TTL_SECONDS:
                 return [SearchResultItem.from_item(i) for i in items]
             else:
-                del _SEARCH_CACHE[clean_kw]
+                del _SEARCH_CACHE[cache_key]
     return None
 
 
-def set_cached_search_items(keyword: str, items: List[Any]):
+def set_cached_search_items(
+    keyword: str,
+    items: List[Any],
+    scope: str = "all",
+    target_clouds: Optional[List[str]] = None,
+    frontend_filter: bool = False,
+    limit: Optional[int] = None,
+):
     """将搜索结果存入 TTL 缓存，支持淘汰机制"""
-    clean_kw = str(keyword or "").strip().lower()
-    if not clean_kw or not items:
+    cache_key = _build_search_cache_key(
+        keyword,
+        scope=scope,
+        target_clouds=target_clouds,
+        frontend_filter=frontend_filter,
+        limit=limit,
+    )
+    if not cache_key or not items:
         return
     typed_items = [SearchResultItem.from_item(i) for i in items if i]
     now = time.time()
@@ -70,7 +120,7 @@ def set_cached_search_items(keyword: str, items: List[Any]):
                 sorted_keys = sorted(_SEARCH_CACHE.keys(), key=lambda k: _SEARCH_CACHE[k][0])
                 for k in sorted_keys[:100]:
                     del _SEARCH_CACHE[k]
-        _SEARCH_CACHE[clean_kw] = (now, typed_items)
+        _SEARCH_CACHE[cache_key] = (now, typed_items)
 
 
 def clear_search_cache():
@@ -296,6 +346,7 @@ def filter_results_by_title(results: List[Any], keyword: str) -> List[SearchResu
         return []
 
     mode = get_title_filter_mode()  # 'strict' | 'loose' (默认) | 'off'
+    ad_filter_config = get_ad_filter_config()
     matched_results = []
 
     for item in results:
@@ -307,7 +358,7 @@ def filter_results_by_title(results: List[Any], keyword: str) -> List[SearchResu
         title = typed_item.title or ""
 
         # 1. 任何模式下都拦截广告黑名单词（如“关注公众号”、“防走丢”）
-        if is_ad_filename(title):
+        if is_ad_filename(title, config=ad_filter_config):
             continue
 
         # 2. 根据模式判断标题匹配
@@ -754,7 +805,13 @@ def generate_search_stream_events(
             ]
 
         # 1. 优先检查高频词内存缓存
-        cached_items = get_cached_search_items(keyword)
+        cached_items = get_cached_search_items(
+            keyword,
+            scope=scope,
+            target_clouds=target_clouds,
+            frontend_filter=should_apply_frontend_filter,
+            limit=limit,
+        )
         if cached_items is not None:
             logger.info(f"关键词 '{keyword}' 流式搜索击中内存缓存 ({len(cached_items)} 条)。")
             cached_items = filter_results_by_title(filter_search_results(cached_items), keyword)
@@ -837,7 +894,14 @@ def generate_search_stream_events(
             final_stream_items = final_stream_items[:limit]
 
         if final_stream_items:
-            set_cached_search_items(keyword, final_stream_items)
+            set_cached_search_items(
+                keyword,
+                final_stream_items,
+                scope=scope,
+                target_clouds=target_clouds,
+                frontend_filter=should_apply_frontend_filter,
+                limit=limit,
+            )
 
         duration_ms = int((time.time() - start_time) * 1000)
         record_log(
@@ -1226,7 +1290,13 @@ def search_public_resources(keyword="", limit=100, cloud_name=""):
         )
         return False, f"搜索关键词包含敏感词汇 '{matched_word}'，已禁止搜索", []
 
-    cached_items = get_cached_search_items(keyword)
+    cached_items = get_cached_search_items(
+        keyword,
+        scope="all",
+        target_clouds=target_clouds,
+        frontend_filter=False,
+        limit=limit,
+    )
     if cached_items is not None:
         logger.info(f"关键词 '{keyword}' 聚合搜索击中内存缓存 ({len(cached_items)} 条)。")
         filtered_cached = filter_results_by_title(filter_search_results(cached_items), keyword)
@@ -1255,7 +1325,14 @@ def search_public_resources(keyword="", limit=100, cloud_name=""):
     if limit and len(deduped_db) >= limit:
         logger.info("聚合搜索在数据库层已满足 limit=%d (找到 %d 条)，自动阻断后续上游网络开销", limit, len(deduped_db))
         sorted_results = sort_search_results(deduped_db, keyword=keyword)
-        set_cached_search_items(keyword, sorted_results)
+        set_cached_search_items(
+            keyword,
+            sorted_results,
+            scope="all",
+            target_clouds=target_clouds,
+            frontend_filter=False,
+            limit=limit,
+        )
         limited_results = sorted_results[: max(limit, 1)]
         duration_ms = int((time.time() - start_time) * 1000)
         record_log(
@@ -1288,7 +1365,14 @@ def search_public_resources(keyword="", limit=100, cloud_name=""):
     deduped_results = dedupe_search_results(aggregated_results)
     sorted_results = sort_search_results(deduped_results, keyword=keyword)
     if sorted_results:
-        set_cached_search_items(keyword, sorted_results)
+        set_cached_search_items(
+            keyword,
+            sorted_results,
+            scope="all",
+            target_clouds=target_clouds,
+            frontend_filter=False,
+            limit=limit,
+        )
 
     filtered_results = _filter_results_by_cloud_name(sorted_results, target_clouds)
     limited_results = filtered_results[: max(limit, 1)]

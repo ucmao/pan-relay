@@ -7,11 +7,15 @@ from src.services.system_config_service import get_ad_filter_config
 logger = logging.getLogger(__name__)
 
 
-def is_ad_filename(filename: str, extra_keywords: Optional[List[str]] = None) -> bool:
+def is_ad_filename(
+    filename: str,
+    extra_keywords: Optional[List[str]] = None,
+    config: Optional[Dict[str, Any]] = None,
+) -> bool:
     """
     判断文件名是否命中广告/引流关键词。
     若系统配置启用了广告过滤，则使用配置中的词库进行比对；
-    也可传入 extra_keywords 进行额外追加匹配。
+    也可传入 extra_keywords 进行额外追加匹配，或传入已加载的 config 避免批量场景重复查库。
     """
     if not filename:
         return False
@@ -20,7 +24,8 @@ def is_ad_filename(filename: str, extra_keywords: Optional[List[str]] = None) ->
     if not clean_name:
         return False
 
-    config = get_ad_filter_config()
+    if config is None:
+        config = get_ad_filter_config()
     if not config.get("enabled", False):
         return False
 

@@ -225,12 +225,34 @@ class LinkCheckEngine:
             return index, self.check_link(url, password=pwd, disk_type=dtype, force_refresh=force_refresh)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = [executor.submit(_do_one, i, item) for i, item in enumerate(items)]
-            for future in concurrent.futures.as_completed(futures):
+            future_to_item = {
+                executor.submit(_do_one, i, item): (i, item)
+                for i, item in enumerate(items)
+            }
+            for future in concurrent.futures.as_completed(future_to_item):
+                idx, item = future_to_item[future]
                 try:
-                    idx, res = future.result()
-                    results[idx] = res
+                    res_idx, res = future.result()
+                    results[res_idx] = res
                 except Exception as e:
                     logger.error(f"批量检测异常: {e}")
+                    results[idx] = {
+                        "url": item.get("url") or item.get("share_link") or "",
+                        "disk_type": item.get("disk_type") or item.get("cloud_name") or "",
+                        "state": STATE_UNCERTAIN,
+                        "summary": f"批量检测异常: {e}",
+                        "cached": False,
+                        "latency_ms": 0,
+                    }
 
-        return [r for r in results if r is not None]
+        return [
+            r if r is not None else {
+                "url": items[i].get("url") or items[i].get("share_link") or "",
+                "disk_type": items[i].get("disk_type") or items[i].get("cloud_name") or "",
+                "state": STATE_UNCERTAIN,
+                "summary": "检测未返回结果",
+                "cached": False,
+                "latency_ms": 0,
+            }
+            for i, r in enumerate(results)
+        ]
