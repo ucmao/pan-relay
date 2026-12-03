@@ -409,9 +409,18 @@
           })),
         }),
       })
-        .then((response) => response.json())
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
         .then((payload) => {
-          if (generation !== searchGeneration || !Array.isArray(payload.results)) return;
+          if (generation !== searchGeneration) return;
+          if (!Array.isArray(payload?.results)) {
+            chunk.forEach((item) => { item.status = "uncertain"; });
+            updateStats();
+            renderResults();
+            return;
+          }
           payload.results.forEach((result, index) => {
             if (chunk[index]) chunk[index].status = result.state || "uncertain";
           });
@@ -507,18 +516,25 @@
   }
 
   // 7. 处理获取资源与变现弹窗
+  function sanitizeExternalUrl(rawUrl) {
+    const trimmed = String(rawUrl || "").trim();
+    if (/^(https?:|magnet:|ed2k:|thunder:)/i.test(trimmed)) return trimmed;
+    return "#";
+  }
+
   async function handleGetResource(title, url, cloudName) {
     const linkMode = window.SEARCH_LINK_MODE || "view";
+    const safeUrl = sanitizeExternalUrl(url);
 
     // 如果为复制模式或磁力链接，直接复制并跳转
-    if (linkMode === "copy" || url.startsWith("magnet:") || url.startsWith("ed2k:")) {
-      copyToClipboard(url);
-      window.open(url, "_blank");
+    if (linkMode === "copy" || safeUrl.startsWith("magnet:") || safeUrl.startsWith("ed2k:")) {
+      copyToClipboard(safeUrl);
+      if (safeUrl !== "#") window.open(safeUrl, "_blank", "noopener,noreferrer");
       return;
     }
 
     // 打开转存弹窗
-    openModal(title, url, cloudName);
+    openModal(title, safeUrl, cloudName);
 
     try {
       // 请求转存 API
@@ -533,24 +549,25 @@
         }),
       });
 
-      let finalUrl = url;
+      let finalUrl = safeUrl;
       if (resp.ok) {
         const data = await resp.json();
-        finalUrl = data.url || url;
+        finalUrl = sanitizeExternalUrl(data.url || safeUrl);
       }
       showModalContent(title, finalUrl, cloudName);
     } catch (e) {
       console.warn("转存失败，回退原始链接:", e);
-      showModalContent(title, url, cloudName);
+      showModalContent(title, safeUrl, cloudName);
     }
   }
 
   function openModal(title, url, cloudName) {
     if (!modalBackdrop || !modalShell) return;
-    currentFinalUrl = url;
+    const safeUrl = sanitizeExternalUrl(url);
+    currentFinalUrl = safeUrl;
     modalTitle.textContent = title;
-    modalLink.textContent = url;
-    modalLink.href = url;
+    modalLink.textContent = safeUrl;
+    modalLink.href = safeUrl;
     modalLoading.style.display = "block";
     modalContent.style.display = "none";
     modalBackdrop.hidden = false;
@@ -558,12 +575,13 @@
   }
 
   function showModalContent(title, finalUrl, cloudName) {
-    currentFinalUrl = finalUrl;
+    const safeUrl = sanitizeExternalUrl(finalUrl);
+    currentFinalUrl = safeUrl;
     modalLoading.style.display = "none";
     modalContent.style.display = "block";
     modalTitle.textContent = title;
-    modalLink.textContent = finalUrl;
-    modalLink.href = finalUrl;
+    modalLink.textContent = safeUrl;
+    modalLink.href = safeUrl;
 
     const enablePcQr = window.ENABLE_PC_QR_CODE !== false;
     const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);

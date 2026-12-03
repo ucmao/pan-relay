@@ -931,6 +931,7 @@ function renderResults(reset = false) {
         const actionLabel = isItemViewMode ? '查看' : '复制';
         const item = document.createElement('div');
         item.className = 'result-item-wrapper';
+        const safeHref = /^(https?:|magnet:|ed2k:|thunder:)/i.test(String(urlLink || '').trim()) ? urlLink : '#';
         item.innerHTML = `
             <div class="result-item ${source === 'hot' ? 'hot-result' : ''} ${deadItemClass}" data-key="${escapeHtml(key)}" data-url="${escapeHtml(urlLink)}">
                 <div class="result-info">
@@ -939,7 +940,7 @@ function renderResults(reset = false) {
                         ${titleHtml}
                     </div>
                     <div class="${resultUrlClass}">
-                        <i class="fas fa-link me-2" aria-hidden="true"></i><a href="${escapeHtml(urlLink)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(urlLink)}">${escapeHtml(urlLink)}</a>
+                        <i class="fas fa-link me-2" aria-hidden="true"></i><a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(urlLink)}">${escapeHtml(urlLink)}</a>
                     </div>
                 </div>
                 <div class="result-actions">
