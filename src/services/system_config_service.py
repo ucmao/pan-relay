@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from src.db.system_configs import get_config_value, set_config_value
@@ -33,7 +34,7 @@ LEGACY_DEFAULT_FRONTEND_FOOTER_TEXT = "Pan-Relay 聚合分发中枢 · 极速流
 FRONTEND_DISCLAIMER_TEXT_KEY = "frontend_disclaimer_text"
 DEFAULT_FRONTEND_DISCLAIMER_TEXT = "您的请求将通过第三方搜索引擎（如 Google、Bing、百度）获取原始数据，页面内容由系统自动整理与美化生成。本站不产生、不存储任何资源内容，亦未参与录制或上传。若相关结果侵犯您的合法权益，请联系我们，我们将在核实后尽快处理。"
 FRONTEND_COPYRIGHT_TEXT_KEY = "frontend_copyright_text"
-DEFAULT_FRONTEND_COPYRIGHT_TEXT = "© 2026 PAN-RELAY. All rights reserved."
+DEFAULT_FRONTEND_COPYRIGHT_TEXT_TEMPLATE = "© {year} PAN-RELAY. All rights reserved."
 ENABLE_RESOURCE_REQUEST_KEY = "enable_resource_request"
 HOT_SEARCHES_CONFIG_KEY = "hot_searches_config"
 
@@ -365,21 +366,26 @@ def save_frontend_disclaimer_text(disclaimer_text: str) -> bool:
     return save_frontend_disclaimer_config(text=disclaimer_text)
 
 
+def get_default_frontend_copyright_text() -> str:
+    return DEFAULT_FRONTEND_COPYRIGHT_TEXT_TEMPLATE.format(year=datetime.now().year)
+
+
 def get_frontend_copyright_config() -> Dict[str, Any]:
+    default_text = get_default_frontend_copyright_text()
     raw_value = get_config_value(FRONTEND_COPYRIGHT_TEXT_KEY)
     if raw_value is None:
-        return {"enabled": True, "text": DEFAULT_FRONTEND_COPYRIGHT_TEXT}
+        return {"enabled": True, "text": default_text}
     try:
         parsed = json.loads(raw_value)
     except (TypeError, json.JSONDecodeError):
         logger.warning("前台版权信息配置格式无效，已回退到默认值")
-        return {"enabled": True, "text": DEFAULT_FRONTEND_COPYRIGHT_TEXT}
+        return {"enabled": True, "text": default_text}
     if not isinstance(parsed, dict):
         logger.warning("前台版权信息配置格式无效，已回退到默认值")
-        return {"enabled": True, "text": DEFAULT_FRONTEND_COPYRIGHT_TEXT}
-    text = parsed.get("text", DEFAULT_FRONTEND_COPYRIGHT_TEXT)
+        return {"enabled": True, "text": default_text}
+    text = parsed.get("text", default_text)
     if not isinstance(text, str):
-        text = DEFAULT_FRONTEND_COPYRIGHT_TEXT
+        text = default_text
     return {
         "enabled": bool(parsed.get("enabled", True)),
         "text": text,

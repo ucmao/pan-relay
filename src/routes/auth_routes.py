@@ -89,7 +89,7 @@ def api_change_password():
     new_username = str(payload.get('username') or '').strip() or None
 
     if not old_password:
-        return jsonify({'success': False, 'message': '请输入当前原密码'}), 400
+        return jsonify({'success': False, 'message': '请输入当前密码'}), 400
     if not new_password:
         return jsonify({'success': False, 'message': '请输入新密码'}), 400
     if len(new_password) < 6:

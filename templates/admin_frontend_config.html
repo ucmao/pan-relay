@@ -116,7 +116,7 @@
                             <!-- 左侧输入框: Logo 地址 -->
                             <div class="flex-1 min-w-0">
                                 <input type="text" id="siteLogoInput" value="{{ current_site_logo }}"
-                                    placeholder="输入图片 URL 或本地静态路径"
+                                    placeholder="输入图片链接或站内路径"
                                     class="form-control text-xs bg-white border-slate-300"
                                     oninput="onSiteLogoInputChange()"
                                     onblur="saveSiteBranding(true)">
@@ -411,16 +411,17 @@
                         </div>
                     </div>
                 </div>
-                <div class="rounded-xl border border-slate-200 p-4 space-y-4 mb-5">
-                    <div class="flex items-start justify-between gap-4">
+                <div class="rounded-xl border border-slate-200 p-4 space-y-3 mb-5">
+                    <div class="flex items-center justify-between gap-4">
                         <div>
-                            <h3 class="text-sm font-bold text-slate-800">资源详情页与站点地图</h3>
-                            <p class="text-xs text-slate-500 mt-1">为「我的资源」中<b>永久保留</b>的资源生成独立详情页，并输出站点地图供搜索引擎收录。</p>
-                            <ul class="mt-2 space-y-1 text-xs text-slate-500 leading-relaxed list-disc pl-4">
-                                <li>详情页地址 <code>/r/资源ID</code>，站点地图 <code>/sitemap.xml</code></li>
-                                <li>临时中转资源与实时搜索结果不生成详情页</li>
-                                <li>体检失效的资源返回 410，并从站点地图移除</li>
-                            </ul>
+                            <div class="flex items-center gap-1.5">
+                                <h3 class="text-sm font-bold text-slate-800">资源详情页与站点地图</h3>
+                                <span class="help-tooltip help-tooltip-start"
+                                    data-tooltip="• 仅对「我的资源」中永久保留的资源生效，临时中转与实时搜索结果不生成详情页&#10;• 体检失效的资源返回 410，并自动从站点地图移除&#10;• 简介取自资源备注（不含系统自动生成的「转存自」备注），封面取自资源封面">
+                                    <i class="far fa-circle-question text-xs"></i>
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1">为「我的资源」中<b>永久保留</b>的资源生成详情页（<code>/r/资源ID</code>）与站点地图（<code>/sitemap.xml</code>）。</p>
                         </div>
                         <div class="flex items-center gap-3 flex-shrink-0">
                             <span class="text-xs text-slate-500 font-medium">启用详情页</span>
@@ -454,17 +455,19 @@
                         </div>
                     </div>
                     <div>
-                        <label for="seoDetailSiteUrl" class="block text-xs font-semibold text-slate-700 mb-1">站点根地址（强烈建议填写）</label>
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <label for="seoDetailSiteUrl" class="text-xs font-semibold text-slate-700">站点根地址（建议填写）</label>
+                            <span class="help-tooltip help-tooltip-start"
+                                data-tooltip="用于详情页 canonical 与站点地图中的网址。留空时按访问请求推断，换域名、IP 访问或反代未传协议头时会导致网址不一致。">
+                                <i class="far fa-circle-question text-xs"></i>
+                            </span>
+                        </div>
                         <input id="seoDetailSiteUrl" maxlength="200" placeholder="https://pan.example.com"
                             class="form-control text-xs bg-white border-slate-300"
                             value="{{ frontend_seo_config.detail.site_url }}"
                             oninput="scheduleSeoConfigSave()">
-                        <p class="mt-1 text-xs text-slate-500">用于详情页 canonical 与站点地图中的网址。留空时按访问请求推断，换域名、IP 访问或反代未传协议头时会导致网址不一致。</p>
                     </div>
-                    <div class="space-y-1 text-xs text-slate-500 leading-relaxed">
-                        <p>可用变量：<code>{name}</code>、<code>{cloud_name}</code>、<code>{type}</code>、<code>{site_name}</code></p>
-                        <p>简介取自资源备注（不含系统自动生成的「转存自」备注），封面取自资源封面。</p>
-                    </div>
+                    <p class="text-xs text-slate-500">可用变量：<code>{name}</code>、<code>{cloud_name}</code>、<code>{type}</code>、<code>{site_name}</code></p>
                 </div>
                 <div class="rounded-xl border border-slate-200 p-4 space-y-3 mb-5">
                     <div class="flex items-center justify-between gap-4">
@@ -704,7 +707,7 @@
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-semibold text-slate-800 text-sm">前台链接实时测活</span>
                                     <span class="help-tooltip"
-                                        data-tooltip="控制前台 Web 搜索结果是否在后台异步发起免登录测活并显示健康徽章。关闭后可大幅节省服务器请求并避免网盘风控">
+                                        data-tooltip="开启后，前台搜索结果会自动检测链接有效性并显示状态标签；关闭可减少请求、降低网盘风控风险">
                                         <i class="far fa-circle-question text-xs"></i>
                                     </span>
                                 </div>

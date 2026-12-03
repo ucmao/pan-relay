@@ -64,7 +64,7 @@
                 <h2 class="admin-panel-title">
                     <i class="fas fa-layer-group text-indigo-600"></i> 账号列表
                 </h2>
-                <p class="admin-panel-desc">同一平台可添加多个账号，转存时按剩余容量、优先级与加权轮询自动调度</p>
+                <p class="admin-panel-desc">同一网盘可添加多个账号，转存时按剩余空间、优先级和权重自动分配</p>
             </div>
             <div class="flex items-center gap-2">
                 <button class="btn btn-outline-secondary btn-sm" id="btnExportAccounts" type="button"
@@ -295,7 +295,6 @@
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
                             <span class="font-bold text-slate-800 dark:text-slate-200 text-sm">后台定时静默保活</span>
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">自动化引擎</span>
                         </div>
                         <label class="plugin-switch scale-90">
                             <input type="checkbox" id="modalAccountKeepaliveToggle" checked>
@@ -303,7 +302,7 @@
                         </label>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-0">
-                        系统将在后台自动轮转 Token（阿里云盘、迅雷、光鸭、移动云盘等），探测 Cookie 活性并同步网盘空间配额。
+                        定期在后台自动刷新登录状态、检查账号是否掉线，并同步各网盘剩余空间。
                     </p>
                     <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                         <span class="text-slate-600 dark:text-slate-400 font-medium">定时巡检周期:</span>

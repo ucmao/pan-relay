@@ -263,7 +263,7 @@
             </div>
 
             <footer class="mt-auto py-4 text-center text-xs text-slate-400 border-t border-slate-200/60">
-                &copy; 2026 Pan-Relay · 网盘聚合搜索系统
+                &copy; {{ current_year or 2026 }} Pan-Relay · 网盘聚合搜索系统
             </footer>
         </main>
     </div>
@@ -358,16 +358,13 @@
         style="display:none" aria-hidden="true">
         <div class="modal-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 transition-all duration-200 scale-95"
             role="dialog" aria-modal="true">
-            <div class="flex items-start justify-between pb-4 mb-4 border-b border-slate-100">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
                 <div class="flex items-center space-x-3">
                     <div
                         class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
                         <i class="fas fa-key text-base"></i>
                     </div>
-                    <div>
-                        <h3 class="text-base font-bold text-slate-900">修改管理员密码</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">修改后直接生效，支持热更新免重启服务</p>
-                    </div>
+                    <h3 class="text-base font-bold text-slate-900">修改管理员密码</h3>
                 </div>
                 <button type="button" onclick="closeChangePasswordModal()"
                     class="text-slate-400 hover:text-slate-600 p-1 rounded-lg text-lg leading-none cursor-pointer"
@@ -382,14 +379,14 @@
                 </div>
 
                 <div>
-                    <label for="changeOldPassword" class="block text-slate-700 text-xs font-semibold mb-1.5">当前原密码</label>
+                    <label for="changeOldPassword" class="block text-slate-700 text-xs font-semibold mb-1.5">当前密码</label>
                     <input type="password" id="changeOldPassword" required autocomplete="current-password"
                         class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white focus:border-transparent outline-none transition text-xs font-medium text-slate-800"
-                        placeholder="请输入当前原密码">
+                        placeholder="请输入当前密码">
                 </div>
 
                 <div>
-                    <label for="changeNewPassword" class="block text-slate-700 text-xs font-semibold mb-1.5">新管理密码</label>
+                    <label for="changeNewPassword" class="block text-slate-700 text-xs font-semibold mb-1.5">新密码</label>
                     <input type="password" id="changeNewPassword" required minlength="6" autocomplete="new-password"
                         class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white focus:border-transparent outline-none transition text-xs font-medium text-slate-800"
                         placeholder="至少 6 位字符">
@@ -399,7 +396,7 @@
                     <label for="changeConfirmPassword" class="block text-slate-700 text-xs font-semibold mb-1.5">确认新密码</label>
                     <input type="password" id="changeConfirmPassword" required minlength="6" autocomplete="new-password"
                         class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white focus:border-transparent outline-none transition text-xs font-medium text-slate-800"
-                        placeholder="再次输入新密码以确认">
+                        placeholder="请再次输入新密码">
                 </div>
 
                 <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -474,7 +471,7 @@
                 return;
             }
             if (oldPwd === newPwd) {
-                errText.textContent = '新密码不能与原密码相同';
+                errText.textContent = '新密码不能与当前密码相同';
                 errBox.classList.remove('hidden');
                 return;
             }

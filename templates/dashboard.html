@@ -675,8 +675,8 @@
                             <i class="fas fa-network-wired text-xs"></i>
                         </div>
                         <div>
-                            <h2 id="tabEngineTitle" class="text-sm font-bold text-slate-900 tracking-tight">搜索源通道集群</h2>
-                            <p id="tabEngineSubtitle" class="text-xs text-slate-400">API、插件与 Telegram 抓取网络</p>
+                            <h2 id="tabEngineTitle" class="text-sm font-bold text-slate-900 tracking-tight">搜索源状态</h2>
+                            <p id="tabEngineSubtitle" class="text-xs text-slate-400">API、插件与 Telegram 频道</p>
                         </div>
                     </div>
 
@@ -810,7 +810,7 @@
 
                     <div
                         class="pt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-100">
-                        <span>多账号轮询与动态分流</span>
+                        <span>多账号自动分配</span>
                         <a href="{{ url_for('system_config.cloud_accounts_page') }}"
                             class="text-xs font-medium text-blue-600 hover:text-blue-700 flex items-center group">
                             <span>前往网盘账号</span>
@@ -832,8 +832,8 @@
                             <i class="fas fa-server text-xs"></i>
                         </div>
                         <div>
-                            <h2 class="text-sm font-bold text-slate-900 tracking-tight">系统底座与状态</h2>
-                            <p class="text-xs text-slate-400">运行环境与核心基础配置</p>
+                            <h2 class="text-sm font-bold text-slate-900 tracking-tight">系统状态</h2>
+                            <p class="text-xs text-slate-400">运行概况与基础配置</p>
                         </div>
                     </div>
                     <a href="{{ url_for('system_config.system_config_page') }}"
@@ -848,7 +848,7 @@
                 <div class="space-y-3 mt-4 text-xs">
                     <!-- SQLite 体积 -->
                     <div class="flex items-center justify-between pb-2 border-b border-slate-100/70">
-                        <span class="text-slate-500">SQLite 数据库体积</span>
+                        <span class="text-slate-500">数据库大小</span>
                         <span class="font-bold text-slate-800 font-mono">{{ summary.system.db_size_mb }} MB</span>
                     </div>
 
@@ -1535,8 +1535,8 @@
             btnCredentials.className = 'px-2.5 py-0.5 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-700 transition';
             contentChannels.style.display = 'block';
             contentCredentials.style.display = 'none';
-            if (titleEl) titleEl.textContent = '搜索源通道集群';
-            if (subtitleEl) subtitleEl.textContent = 'API、插件与 Telegram 抓取网络';
+            if (titleEl) titleEl.textContent = '搜索源状态';
+            if (subtitleEl) subtitleEl.textContent = 'API、插件与 Telegram 频道';
             if (iconEl) {
                 iconEl.className = 'w-8 h-8 rounded-xl bg-blue-50/80 flex items-center justify-center text-blue-600 transition-colors';
                 iconEl.innerHTML = '<i class="fas fa-network-wired text-xs"></i>';

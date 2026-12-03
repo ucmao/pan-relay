@@ -627,7 +627,7 @@ curl -X POST "http://localhost:5004/api/v1/transfer" \
     <!-- Footer -->
     <footer class="mt-auto py-6 border-t border-slate-200/80 bg-white text-center text-xs text-slate-500">
         <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div>&copy; 2026 Pan-Relay. 基于 Python Flask & SQLite 开发。</div>
+            <div>&copy; {{ current_year or 2026 }} Pan-Relay. 基于 Python Flask & SQLite 开发。</div>
             <div class="flex items-center space-x-4">
                 <a href="/admin/api-config" class="hover:text-slate-800 transition-colors">管理后台</a>
                 <a href="/" class="hover:text-slate-800 transition-colors">前台搜索</a>

@@ -523,6 +523,17 @@ body.admin-body::before {
     transform: translateX(-50%) translateY(0);
 }
 
+.help-tooltip-start::after {
+    left: -12px;
+    transform: translateY(4px);
+    max-width: 300px;
+    white-space: pre-line;
+}
+
+.help-tooltip-start:hover::after {
+    transform: translateY(0);
+}
+
 /* --------------------------------------------------------------------------
    Data Table (ucmao admin_modern table style)
    -------------------------------------------------------------------------- */

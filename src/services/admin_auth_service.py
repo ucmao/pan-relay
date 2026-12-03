@@ -153,7 +153,7 @@ def change_admin_password(
     # 1. 验证旧密码
     is_valid, _ = verify_admin_credentials(current_username, old_password)
     if not is_valid:
-        return False, "当前原密码输入错误"
+        return False, "当前密码输入错误"
 
     # 2. 校验新密码格式
     clean_new_pwd = (new_password or "").strip()
@@ -164,7 +164,7 @@ def change_admin_password(
 
     clean_new_user = (new_username or "").strip()
     if old_password == clean_new_pwd and (not clean_new_user or clean_new_user == current_username):
-        return False, "新密码不能与当前原密码相同"
+        return False, "新密码不能与当前密码相同"
 
     # 3. 更新配置
     if clean_new_user:

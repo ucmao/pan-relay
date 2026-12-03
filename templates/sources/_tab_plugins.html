@@ -7,10 +7,10 @@
                 <h3 class="admin-panel-title">
                     <i class="fas fa-puzzle-piece text-indigo-600"></i> Python 插件扩展源
                 </h3>
-                <p class="admin-panel-desc">动态加载 Python 采集插件，支持热重载、开关控制与在线单源联调</p>
+                <p class="admin-panel-desc">管理采集插件，支持随时启停与在线测试</p>
             </div>
             <div class="flex items-center space-x-2">
-                <button id="btnBatchTestPlugins" class="btn btn-outline-primary btn-sm" onclick="batchTestPlugins(true, this)" title="全盘检测所有 Python 插件扩展状态">
+                <button id="btnBatchTestPlugins" class="btn btn-outline-primary btn-sm" onclick="batchTestPlugins(true, this)" title="检测所有插件是否可用">
                     <i class="fas fa-stethoscope text-[10px]"></i> 全部检测
                 </button>
             </div>
@@ -28,7 +28,7 @@
                 </button>
             </div>
             <div class="resource-batch-actions">
-                <button class="btn btn-info btn-sm" onclick="batchTestPlugins(false, this)" type="button" title="联调测试选中的插件扩展">
+                <button class="btn btn-info btn-sm" onclick="batchTestPlugins(false, this)" type="button" title="测试选中的插件">
                     <i class="fas fa-stethoscope"></i> 测试所选
                 </button>
                 <button class="btn btn-primary btn-sm" onclick="batchEnablePlugins(true, this)" type="button">

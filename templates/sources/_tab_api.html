@@ -7,10 +7,10 @@
                 <h3 class="admin-panel-title">
                     <i class="fas fa-code"></i> 第三方 API 搜索源
                 </h3>
-                <p class="admin-panel-desc">配置外部搜索接口与 JMESPath 提取规则，支持在线自检与全局启停</p>
+                <p class="admin-panel-desc">管理外部搜索接口与提取规则，支持随时启停与在线测试</p>
             </div>
             <div class="flex items-center space-x-2">
-                <button id="btnBatchTestApis" class="btn btn-outline-primary btn-sm" onclick="batchTestApis(true, this)" title="全盘检测试验所有 API 接口健康状态">
+                <button id="btnBatchTestApis" class="btn btn-outline-primary btn-sm" onclick="batchTestApis(true, this)" title="检测全部接口是否可用">
                     <i class="fas fa-stethoscope text-[10px]"></i> 全部检测
                 </button>
                 <button class="btn btn-primary btn-sm" data-ui-modal-target="#addApiModal">
@@ -31,7 +31,7 @@
                 </button>
             </div>
             <div class="resource-batch-actions">
-                <button class="btn btn-info btn-sm" onclick="batchTestApis(false, this)" type="button" title="联调测试选中的 API 接口">
+                <button class="btn btn-info btn-sm" onclick="batchTestApis(false, this)" type="button" title="测试选中的接口">
                     <i class="fas fa-stethoscope"></i> 测试所选
                 </button>
                 <button class="btn btn-primary btn-sm" onclick="batchEnableApis(true, this)" type="button">

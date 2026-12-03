@@ -103,7 +103,7 @@
                         class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-amber-50/60 rounded-xl border border-amber-200/60 text-xs">
                         <div class="flex items-center text-amber-800 font-medium">
                             <i class="fas fa-shield-halved text-amber-600 mr-2 text-sm"></i>
-                            <span>清理流程一键联动：① 网盘物理删除文件 ② 取消关联分享 ③ 清除数据库记录</span>
+                            <span>清理将同步执行：① 删除网盘文件 ② 取消对应分享 ③ 移除后台记录</span>
                         </div>
                         <div class="text-slate-600 shrink-0">
                             待清理超期资源：<span id="expiredResourcesCount" class="font-bold text-amber-600 text-sm">0</span> 条
@@ -126,7 +126,7 @@
                                 </select>
                             </div>
                             <input type="hidden" id="storageRetentionDaysInput" value="15">
-                            <p class="text-xs text-slate-400 mt-1 mb-0">最低 30 分钟，超期将被物理删除释放空间</p>
+                            <p class="text-xs text-slate-400 mt-1 mb-0">最低 30 分钟，到期后自动彻底删除以释放空间</p>
                         </div>
                         <div>
                             <label class="form-label font-bold text-slate-800 text-xs mb-1">扫描清理周期</label>
