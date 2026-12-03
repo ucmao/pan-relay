@@ -363,10 +363,10 @@ def api_upload_site_logo():
     if file.filename == "":
         return jsonify({"success": False, "message": "未选择文件"}), 400
 
-    allowed_exts = {".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico", ".gif"}
+    allowed_exts = {".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif"}
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in allowed_exts:
-        return jsonify({"success": False, "message": f"不支持的文件类型: {ext}，仅支持常见图片格式"}), 400
+        return jsonify({"success": False, "message": f"不支持的文件类型: {ext}，仅支持 PNG/JPG/WEBP/ICO/GIF 格式"}), 400
 
     filename = f"logo_{int(time.time())}{ext}"
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

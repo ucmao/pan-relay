@@ -1,6 +1,8 @@
 import csv
 import io
+import ipaddress
 import logging
+import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from flask import has_request_context, request
@@ -21,19 +23,69 @@ from src.db.logs import (
 logger = logging.getLogger(__name__)
 
 
+_DEFAULT_TRUSTED_PROXIES = (
+    "127.0.0.1/32",
+    "::1/128",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+)
+
+
+def _get_trusted_proxy_networks():
+    raw = os.getenv("TRUSTED_PROXIES", "").strip()
+    entries = [x.strip() for x in raw.split(",") if x.strip()] if raw else list(_DEFAULT_TRUSTED_PROXIES)
+    networks = []
+    for entry in entries:
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def is_trusted_proxy_request() -> bool:
+    """判断当前请求的直连来源是否属于可信反向代理网段。"""
+    if not has_request_context():
+        return False
+    remote_addr = (request.remote_addr or "").strip()
+    if not remote_addr:
+        # Flask test_request_context 未显式设置 remote_addr 时按本地回环处理
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(remote_addr)
+    except ValueError:
+        return False
+    return any(ip_obj in net for net in _get_trusted_proxy_networks())
+
+
+def _parse_valid_ip(candidate: Optional[str]) -> Optional[str]:
+    if not candidate:
+        return None
+    text = str(candidate).strip()
+    if not text:
+        return None
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return None
+
+
 def get_current_client_ip() -> str:
     """
-    从 Flask 请求上下文中获取客户端 IP 地址，兼容反向代理与 CDN (X-Forwarded-For, X-Real-IP, CF-Connecting-IP 等)
+    从 Flask 请求上下文中获取客户端 IP 地址。
+    仅当直连来源属于可信代理网段时才读取代理转发头，并严格校验 IP 格式防止伪造与注入。
     """
     if not has_request_context():
         return "127.0.0.1"
-    for header in ("X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"):
-        val = request.headers.get(header)
-        if val:
-            ip = val.split(",")[0].strip()
-            if ip:
-                return ip
-    return request.remote_addr or "127.0.0.1"
+    if is_trusted_proxy_request():
+        for header in ("X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"):
+            val = request.headers.get(header)
+            if val:
+                valid_ip = _parse_valid_ip(val.split(",")[0].strip())
+                if valid_ip:
+                    return valid_ip
+    return _parse_valid_ip(request.remote_addr) or "127.0.0.1"
 
 
 def record_log(

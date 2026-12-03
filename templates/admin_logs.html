@@ -1002,7 +1002,7 @@
                         <a href="/?keyword=${encodeURIComponent(log.keyword)}" target="_blank" class="px-2 py-1 rounded-lg text-xs text-blue-600 hover:bg-blue-50 font-semibold transition" title="前往前台验证此搜索">
                             前台试搜
                         </a>
-                        <button type="button" onclick="blockIpFromLogs('${escapeHtml(log.client_ip || '')}')" class="px-2 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50 font-semibold transition ml-1" title="快捷将此 IP 加入黑名单封禁">
+                        <button type="button" data-client-ip="${escapeHtml(log.client_ip || '')}" onclick="blockIpFromLogs(this.dataset.clientIp)" class="px-2 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50 font-semibold transition ml-1" title="快捷将此 IP 加入黑名单封禁">
                             封禁 IP
                         </button>
                     </td>

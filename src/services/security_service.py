@@ -198,11 +198,13 @@ def verify_same_origin_request() -> Tuple[bool, str, int]:
         logger.warning(f"[来源拦截] 跨站 Sec-Fetch-Site={sec_fetch_site} 访问 {request.path}")
         return False, "禁止跨站调用本站验链接口", 403
 
+    from src.services.log_service import is_trusted_proxy_request
+
     allowed_hosts = set()
-    for candidate in (
-        request.headers.get("X-Forwarded-Host", ""),
-        request.host or "",
-    ):
+    host_candidates = [request.host or ""]
+    if is_trusted_proxy_request():
+        host_candidates.insert(0, request.headers.get("X-Forwarded-Host", ""))
+    for candidate in host_candidates:
         normalized = _normalize_host(candidate)
         if normalized:
             allowed_hosts.add(normalized)

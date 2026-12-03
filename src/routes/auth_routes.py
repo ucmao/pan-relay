@@ -1,6 +1,9 @@
 # src/routes/auth_routes.py
 
 import logging
+import threading
+import time
+from collections import defaultdict
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 import jwt
 
@@ -12,11 +15,43 @@ from src.services.admin_auth_service import (
     is_using_default_password,
     verify_admin_credentials,
 )
+from src.services.log_service import get_current_client_ip
 from src.utils.auth_utils import create_jwt_token, token_required
 
 logger = logging.getLogger(__name__)
 
 auth_bp = Blueprint('auth', __name__)
+
+_LOGIN_FAIL_RECORDS = defaultdict(list)
+_LOGIN_FAIL_LOCK = threading.Lock()
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_FAILS = 10
+
+
+def _is_login_rate_limited(client_ip: str) -> bool:
+    now = time.time()
+    cutoff = now - _LOGIN_WINDOW_SECONDS
+    with _LOGIN_FAIL_LOCK:
+        records = [t for t in _LOGIN_FAIL_RECORDS.get(client_ip, []) if t > cutoff]
+        if records:
+            _LOGIN_FAIL_RECORDS[client_ip] = records
+        else:
+            _LOGIN_FAIL_RECORDS.pop(client_ip, None)
+        return len(records) >= _LOGIN_MAX_FAILS
+
+
+def _record_login_failure(client_ip: str) -> None:
+    now = time.time()
+    cutoff = now - _LOGIN_WINDOW_SECONDS
+    with _LOGIN_FAIL_LOCK:
+        records = [t for t in _LOGIN_FAIL_RECORDS.get(client_ip, []) if t > cutoff]
+        records.append(now)
+        _LOGIN_FAIL_RECORDS[client_ip] = records
+
+
+def _clear_login_failures(client_ip: str) -> None:
+    with _LOGIN_FAIL_LOCK:
+        _LOGIN_FAIL_RECORDS.pop(client_ip, None)
 
 
 # 登录页面路由
@@ -32,6 +67,11 @@ def login():
             pass
 
     if request.method == 'POST':
+        client_ip = get_current_client_ip()
+        if _is_login_rate_limited(client_ip):
+            logger.warning(f"管理员登录触发防爆破限流 (IP: {client_ip})")
+            return render_template('login.html', error='登录失败次数过多，请 5 分钟后再试'), 429
+
         username = request.form.get('username', '').strip()
         password = request.form.get('password', '').strip()
 
@@ -40,9 +80,16 @@ def login():
 
         is_valid, msg = verify_admin_credentials(username, password)
         if is_valid:
+            _clear_login_failures(client_ip)
             token = create_jwt_token(username=username)
             response = redirect(url_for('dashboard.dashboard_page'))
-            response.set_cookie('token', token, httponly=True)
+            response.set_cookie(
+                'token',
+                token,
+                httponly=True,
+                samesite='Lax',
+                secure=request.is_secure,
+            )
 
             logger.info(f"管理员 {username} 登录成功")
             insert_system_log(
@@ -50,10 +97,11 @@ def login():
                 action="管理员登录成功",
                 query_text=f"用户名: {username}",
                 status_code=200,
-                client_ip=request.remote_addr,
+                client_ip=client_ip,
             )
             return response
         else:
+            _record_login_failure(client_ip)
             logger.warning(f"管理员登录失败，用户名: {username}")
             insert_system_log(
                 log_type="admin",
@@ -61,7 +109,7 @@ def login():
                 query_text=f"用户名: {username}",
                 status_code=401,
                 error_message=msg,
-                client_ip=request.remote_addr,
+                client_ip=client_ip,
             )
             return render_template('login.html', error='账号或密码错误')
 
@@ -73,7 +121,7 @@ def login():
 @auth_bp.route('/admin/logout')
 def logout():
     response = redirect(url_for('search_index'))
-    response.set_cookie('token', '', expires=0)
+    response.set_cookie('token', '', expires=0, httponly=True, samesite='Lax', secure=request.is_secure)
     return response
 
 

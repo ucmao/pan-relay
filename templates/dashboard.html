@@ -1429,11 +1429,11 @@
                                         <div class="flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-slate-50/80 transition-colors text-xs">
                                             <span class="flex items-center gap-2 font-semibold text-slate-800 truncate min-w-0 pr-2">
                                                 <span class="w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold font-mono shrink-0 ${rankClass}">${idx + 1}</span>
-                                                <span class="truncate hover:text-amber-700 transition-colors cursor-pointer" title="${safeKw}" onclick="openQuickAddModal('${safeKw}')">${safeKw}</span>
+                                                <span class="truncate hover:text-amber-700 transition-colors cursor-pointer" title="${safeKw}" data-keyword="${safeKw}" onclick="openQuickAddModal(this.dataset.keyword)">${safeKw}</span>
                                             </span>
                                             <div class="flex items-center gap-2 shrink-0">
                                                 <span class="font-bold text-amber-700 font-mono text-xs">${item.count} 次</span>
-                                                <button type="button" onclick="openQuickAddModal('${safeKw}')" class="px-1.5 py-0.2 rounded bg-white hover:bg-amber-50 text-amber-800 font-medium text-xs transition border border-amber-200 shadow-2xs flex items-center gap-0.5" title="一键录入该资源到私有库">
+                                                <button type="button" data-keyword="${safeKw}" onclick="openQuickAddModal(this.dataset.keyword)" class="px-1.5 py-0.2 rounded bg-white hover:bg-amber-50 text-amber-800 font-medium text-xs transition border border-amber-200 shadow-2xs flex items-center gap-0.5" title="一键录入该资源到私有库">
                                                     <i class="fas fa-plus text-[7px] text-amber-600"></i> 补库
                                                 </button>
                                                 <a href="/?keyword=${encodeURIComponent(item.keyword)}" target="_blank" class="w-4.5 h-4.5 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100 flex items-center justify-center transition" title="前台验证搜索">
