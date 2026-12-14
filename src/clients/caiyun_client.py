@@ -11,7 +11,8 @@ import requests
 
 from src.clients.base_client import BasePanClient
 from src.clients.caiyun_protocol import (
-    CREATE_SHARE_URL, PERSONAL_API_BASE, SHARE_API_BASE, TASK_PATH, TRANSFER_PATH,
+    CREATE_SHARE_URL, PERSONAL_API_BASE, SHARE_API_BASE, SHARE_CREATE_PATH,
+    TASK_PATH, TRANSFER_PATH, USER_API_BASE,
     decode_share_response, encode_share_payload, mcloud_sign,
 )
 
@@ -41,6 +42,7 @@ class CaiyunPanClient(BasePanClient):
                 self.account = base64.b64decode(token).decode("utf-8").split(":")[1]
             except (IndexError, UnicodeError, ValueError):
                 pass
+        self._user_domain_id: Optional[str] = None
         self.session = requests.Session()
         self.session.headers.update({
             "Accept": "application/json, text/plain, */*",
@@ -66,7 +68,7 @@ class CaiyunPanClient(BasePanClient):
         ) or re.search(r"linkId=([a-zA-Z0-9_-]+)", share_url, re.I)
         if not match:
             return None, None
-        password = re.search(r"(?:[?&]pwd=|提取码[:：=\s]*|密码[:：=\s]*)([a-zA-Z0-9]{4,6})", share_url, re.I)
+        password = re.search(r"(?:[?&](?:pwd|passwd|password|code)=|(?:提取码|访问码|密码)[:：=\s]*)([a-zA-Z0-9]{4,6})", share_url, re.I)
         return match.group(1), password.group(1) if password else None
 
     @staticmethod
@@ -80,7 +82,9 @@ class CaiyunPanClient(BasePanClient):
             return True
         return False
 
-    def _request_share_api(self, path: str, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def _request_share_api(
+        self, path: str, payload: Dict[str, Any], extra_headers: Optional[Dict[str, str]] = None
+    ) -> Optional[Dict[str, Any]]:
         headers = {
             "X-Yun-Api-Version": "v1",
             "X-Deviceinfo": "||9|12.27.0|chrome|139.0.0.0|||windows 10||zh-CN|||",
@@ -88,6 +92,8 @@ class CaiyunPanClient(BasePanClient):
         }
         if self._authorization:
             headers["Authorization"] = self._authorization
+        if extra_headers:
+            headers.update(extra_headers)
         try:
             response = self.session.post(SHARE_API_BASE + path, data=encode_share_payload(payload), headers=headers, timeout=20)
             response.raise_for_status()
@@ -126,23 +132,28 @@ class CaiyunPanClient(BasePanClient):
             logger.error("移动云盘个人接口请求错误: %s", exc)
         return None
 
-    def get_share_items(self, share_url: str, parent_id: str = "root", start: int = 1) -> Optional[Dict[str, Any]]:
-        share_id, password = self._parse_share_url(share_url)
+    def get_share_items(
+        self, share_url: str, parent_id: str = "root", start: int = 1, password: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        share_id, parsed_password = self._parse_share_url(share_url)
         if not share_id:
             return None
+        resolved_password = (password or parsed_password or "").strip()
         return self._request_share_api("/richlifeApp/devapp/IOutLink/getOutLinkInfoV6", {
             "getOutLinkInfoReq": {
-                "account": self.account, "linkID": share_id, "passwd": password or "",
+                "account": self.account, "linkID": share_id, "passwd": resolved_password,
                 "caSrt": 0, "coSrt": 0, "srtDr": 1, "bNum": start,
                 "pCaID": parent_id, "eNum": start + 199,
             },
         })
 
-    def _share_entries(self, share_url: str) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
+    def _share_entries(
+        self, share_url: str, password: Optional[str] = None
+    ) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
         entries: List[Dict[str, Any]] = []
         info: Dict[str, Any] = {}
         for start in range(1, 10002, 200):
-            result = self.get_share_items(share_url, start=start)
+            result = self.get_share_items(share_url, start=start, password=password)
             if not result or not isinstance(result.get("data"), dict):
                 return None
             data = result["data"]
@@ -173,8 +184,16 @@ class CaiyunPanClient(BasePanClient):
             cursor = next_cursor
         return items
 
-    def _transfer(self, share_url: str, target_dir: str, entries: List[Dict[str, Any]], info: Dict[str, Any]) -> bool:
-        share_id, password = self._parse_share_url(share_url)
+    def _transfer(
+        self,
+        share_url: str,
+        target_dir: str,
+        entries: List[Dict[str, Any]],
+        info: Dict[str, Any],
+        password: Optional[str] = None,
+    ) -> bool:
+        share_id, parsed_password = self._parse_share_url(share_url)
+        resolved_password = (password or parsed_password or "").strip()
         if not share_id or not self.account:
             logger.error("移动云盘转存需要有效 Basic 令牌和账号")
             return False
@@ -186,13 +205,13 @@ class CaiyunPanClient(BasePanClient):
         task_info = {
             "linkID": share_id, "contentInfoList": contents, "catalogInfoList": catalogs,
             "newCatalogID": target_dir, "newCatalogName": "全部",
-            "needPassword": bool(password),
+            "needPassword": bool(resolved_password),
         }
         result = self._request_share_api(TRANSFER_PATH, {
             "createOuterLinkBatchOprTaskReq": {
                 "msisdn": self.account, "ownerAccount": info.get("owner") or info.get("creator") or "",
                 "taskType": 1, "taskInfo": task_info, "linkID": share_id,
-                "needPassword": bool(password),
+                "needPassword": bool(resolved_password),
             },
         })
         data = (result or {}).get("data") or {}
@@ -218,25 +237,86 @@ class CaiyunPanClient(BasePanClient):
         logger.error("移动云盘转存任务超时: %s", task_id)
         return False
 
+    @staticmethod
+    def _format_share_url(share: Dict[str, Any]) -> Optional[str]:
+        url = share.get("linkUrl") or (
+            f"https://yun.139.com/shareweb/#/w/i/{share['linkID']}" if share.get("linkID") else None
+        )
+        if not url:
+            return None
+        passwd = str(share.get("passwd") or share.get("password") or "").strip()
+        if passwd and not re.search(r"[?&](?:pwd|passwd|password|code)=", url, re.I):
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}pwd={passwd}"
+        return url
+
+    @staticmethod
+    def _extract_share_item(result: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        data = (result or {}).get("data") or {}
+        shares = (
+            (data.get("getOutLinkRes") or {}).get("getOutLinkResSet")
+            or data.get("getOutLinkResSet")
+            or []
+        )
+        if isinstance(shares, list) and shares and isinstance(shares[0], dict):
+            return shares[0]
+        return None
+
+    def _get_user_domain_id(self) -> str:
+        if self._user_domain_id is not None:
+            return self._user_domain_id
+        result = self._request_signed_api(USER_API_BASE + "/getUser", {})
+        data = (result or {}).get("data") or {}
+        domain_id = str(data.get("userDomainId") or "").strip()
+        if domain_id:
+            self._user_domain_id = domain_id
+        return domain_id
+
     def _create_share(self, file_ids: List[str], folder_ids: List[str], title: str) -> Optional[str]:
         if not self.account:
             return None
-        result = self._request_signed_api(CREATE_SHARE_URL, {"getOutLinkReq": {
-            "subLinkType": 0, "encrypt": 0, "coIDLst": file_ids, "caIDLst": folder_ids,
-            "pubType": 1, "dedicatedName": title, "periodUnit": 1,
-            "viewerLst": [], "extInfo": {"isWatermark": 0, "shareChannel": "3001"},
-            "commonAccountInfo": {"account": self.account, "accountType": 1},
-        }})
-        data = (result or {}).get("data") or {}
-        shares = (data.get("getOutLinkRes") or {}).get("getOutLinkResSet") or []
-        if not shares:
-            logger.error("移动云盘创建分享响应缺少链接")
-            return None
-        share = shares[0]
-        return share.get("linkUrl") or (f"https://yun.139.com/shareweb/#/w/i/{share['linkID']}" if share.get("linkID") else None)
+        # 优先尝试无提取码分享；若移动云盘策略拒绝 encrypt=0，自动回退为加密分享（服务端生成 4 位提取码并拼入 ?pwd=）。
+        for encrypt in (0, 1):
+            result = self._request_signed_api(CREATE_SHARE_URL, {"getOutLinkReq": {
+                "subLinkType": 0, "encrypt": encrypt, "coIDLst": file_ids, "caIDLst": folder_ids,
+                "pubType": 1, "dedicatedName": title, "periodUnit": 1,
+                "viewerLst": [], "extInfo": {"isWatermark": 0, "shareChannel": "3001"},
+                "commonAccountInfo": {"account": self.account, "accountType": 1},
+            }})
+            share = self._extract_share_item(result)
+            if share:
+                formatted = self._format_share_url(share)
+                if formatted:
+                    return formatted
 
-    def store(self, share_url: str, to_pdir_path: str = "/") -> Tuple[Optional[str], Optional[str], Optional[str]]:
-        parsed = self._share_entries(share_url)
+        # 若旧版编排接口不可用，回退到新版 share-kd-njs IOutLink/getOutLink 接口。
+        domain_id = self._get_user_domain_id()
+        if domain_id:
+            for encrypt in (0, 1):
+                result = self._request_share_api(
+                    SHARE_CREATE_PATH,
+                    {"getOutLinkReq": {
+                        "linkType": 0, "subLinkType": 0, "encrypt": encrypt,
+                        "coIDLst": {"item": file_ids}, "caIDLst": {"item": folder_ids},
+                        "pubType": 1, "dedicatedName": title, "periodUnit": 1,
+                        "viewerLst": {}, "userDomainId": domain_id,
+                        "extInfo": {"isWatermark": 0, "shareChannel": "3001"},
+                    }},
+                    extra_headers={"x-yun-userDomainId": "enabled"},
+                )
+                share = self._extract_share_item(result)
+                if share:
+                    formatted = self._format_share_url(share)
+                    if formatted:
+                        return formatted
+
+        logger.error("移动云盘创建分享响应缺少链接")
+        return None
+
+    def store(
+        self, share_url: str, to_pdir_path: str = "/", password: Optional[str] = None
+    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+        parsed = self._share_entries(share_url, password=password)
         if not parsed:
             return None, None, None
         info, entries = parsed
@@ -247,7 +327,7 @@ class CaiyunPanClient(BasePanClient):
             return None, None, None
         target = to_pdir_path if to_pdir_path not in ("", "root") else "/"
         before = self._list_personal(target)
-        if before is None or not self._transfer(share_url, target, entries, info):
+        if before is None or not self._transfer(share_url, target, entries, info, password=password):
             return None, None, None
         previous_ids = {x.get("fileId") for x in before}
         expected_names = {x.get("caName") or x.get("coName") for x in entries}

@@ -86,7 +86,7 @@ CANONICAL_ID_PATTERNS = [
 ]
 
 URL_PASSWORD_PATTERN = re.compile(
-    r"(?:[?&](?:pwd|password|code)=|(?:提取码|访问码|密码)[:：=\s]*)([a-zA-Z0-9]{4,6})",
+    r"(?:[?&](?:pwd|passwd|password|code)=|(?:提取码|访问码|密码)[:：=\s]*)([a-zA-Z0-9]{4,6})",
     re.IGNORECASE,
 )
 

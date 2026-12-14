@@ -17,8 +17,10 @@ from Crypto.Util.Padding import pad, unpad
 SHARE_API_BASE = "https://share-kd-njs.yun.139.com/yun-share"
 SHARE_AES_KEY = b"PVGDwmcvfs1uV3d1"
 PERSONAL_API_BASE = "https://personal-kd-njs.yun.139.com/hcy"
+USER_API_BASE = "https://user-njs.yun.139.com/user"
 TRANSFER_PATH = "/richlifeApp/devapp/IBatchOprTask/createOuterLinkBatchOprTask"
 TASK_PATH = "/richlifeApp/devapp/IBatchOprTask/queryBatchOprTaskDetail"
+SHARE_CREATE_PATH = "/richlifeApp/devapp/IOutLink/getOutLink"
 CREATE_SHARE_URL = "https://yun.139.com/orchestration/personalCloud-rebuild/outlink/v1.0/getOutLink"
 
 
