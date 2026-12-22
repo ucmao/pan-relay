@@ -271,6 +271,75 @@ class TestSystemLogs(unittest.TestCase):
         latest_log = data["logs"][0]
         self.assertEqual(latest_log["client_ip"], test_ip)
 
+    def test_11_logging_setup_defaults_and_env_overrides(self):
+        import logging
+        import os
+        import tempfile
+        from logging.handlers import RotatingFileHandler
+        from unittest.mock import patch
+        from src.configs.logging_setup import (
+            DEFAULT_LOG_BACKUP_COUNT,
+            DEFAULT_LOG_MAX_BYTES,
+            setup_logging,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_path = os.path.join(tmpdir, "test.log")
+            with patch.dict(os.environ, {}, clear=False):
+                for key in ("LOG_LEVEL", "LOG_MAX_BYTES", "LOG_BACKUP_COUNT", "LOG_FILE"):
+                    os.environ.pop(key, None)
+                setup_logging(log_file=log_path)
+                root_logger = logging.getLogger()
+                self.assertEqual(root_logger.level, logging.INFO)
+                file_handlers = [h for h in root_logger.handlers if isinstance(h, RotatingFileHandler)]
+                self.assertEqual(len(file_handlers), 1)
+                self.assertEqual(file_handlers[0].maxBytes, DEFAULT_LOG_MAX_BYTES)
+                self.assertEqual(file_handlers[0].backupCount, DEFAULT_LOG_BACKUP_COUNT)
+
+            with patch.dict(
+                os.environ,
+                {
+                    "LOG_LEVEL": "DEBUG",
+                    "LOG_MAX_BYTES": "2097152",
+                    "LOG_BACKUP_COUNT": "7",
+                },
+                clear=False,
+            ):
+                setup_logging(log_file=log_path)
+                root_logger = logging.getLogger()
+                self.assertEqual(root_logger.level, logging.DEBUG)
+                file_handlers = [h for h in root_logger.handlers if isinstance(h, RotatingFileHandler)]
+                self.assertEqual(file_handlers[0].maxBytes, 2097152)
+                self.assertEqual(file_handlers[0].backupCount, 7)
+
+            # 恢复默认应用日志配置，避免影响后续测试
+            setup_logging()
+
+    def test_12_scheduled_system_logs_cleanup_job(self):
+        import os
+        from unittest.mock import patch
+        from src.services.scheduler_service import (
+            DEFAULT_LOG_RETENTION_DAYS,
+            _get_log_retention_days,
+            scheduled_system_logs_cleanup_job,
+        )
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LOG_RETENTION_DAYS", None)
+            self.assertEqual(_get_log_retention_days(), DEFAULT_LOG_RETENTION_DAYS)
+
+        with patch.dict(os.environ, {"LOG_RETENTION_DAYS": "15"}, clear=False):
+            self.assertEqual(_get_log_retention_days(), 15)
+            with patch("src.services.scheduler_service.cleanup_old_logs", return_value=(True, "ok", 3)) as mock_cleanup:
+                scheduled_system_logs_cleanup_job()
+                mock_cleanup.assert_called_once_with(days=15)
+
+        with patch.dict(os.environ, {"LOG_RETENTION_DAYS": "0"}, clear=False):
+            self.assertEqual(_get_log_retention_days(), 0)
+            with patch("src.services.scheduler_service.cleanup_old_logs") as mock_cleanup:
+                scheduled_system_logs_cleanup_job()
+                mock_cleanup.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

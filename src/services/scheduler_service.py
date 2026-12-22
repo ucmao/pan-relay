@@ -3,6 +3,7 @@ import os
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from src.services.log_service import cleanup_old_logs
 from src.services.resource_health_service import scheduled_resource_health_audit_job
 from src.services.storage_cleanup_service import cleanup_all_storage
 from src.services.system_config_service import get_storage_cleanup_config
@@ -11,6 +12,17 @@ from src.services.temp_share_service import cleanup_expired_temp_shares
 logger = logging.getLogger(__name__)
 
 _scheduler = None
+DEFAULT_LOG_RETENTION_DAYS = 30
+
+
+def _get_log_retention_days() -> int:
+    raw = os.getenv("LOG_RETENTION_DAYS")
+    if raw is None or not str(raw).strip():
+        return DEFAULT_LOG_RETENTION_DAYS
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return DEFAULT_LOG_RETENTION_DAYS
 
 
 def _get_cleanup_trigger_kwargs(config: dict) -> tuple:
@@ -140,10 +152,44 @@ def start_scheduler():
     else:
         logger.info("网盘多账号池定时保活未开启，跳过注册")
 
+    # 每日自动清理超过保留天数的数据库系统日志（默认 30 天，设 LOG_RETENTION_DAYS=0 可停用）
+    log_retention_days = _get_log_retention_days()
+    log_cleanup_desc = "已停用"
+    if log_retention_days > 0:
+        scheduler.add_job(
+            scheduled_system_logs_cleanup_job,
+            trigger="interval",
+            hours=24,
+            id="cleanup_old_system_logs",
+            max_instances=1,
+            replace_existing=True,
+        )
+        log_cleanup_desc = f"每24小时清理{log_retention_days}天前日志"
+    else:
+        logger.info("系统日志自动清理已停用（LOG_RETENTION_DAYS=0），跳过注册")
+
     scheduler.start()
-    logger.info(f"定时任务已启动: 每30分钟清理过期动态分享, {desc}清理存储, 每24小时资源健康巡检, 账号池保活({keepalive_desc})")
+    logger.info(
+        f"定时任务已启动: 每30分钟清理过期动态分享, {desc}清理存储, 每24小时资源健康巡检, "
+        f"账号池保活({keepalive_desc}), 系统日志清理({log_cleanup_desc})"
+    )
     _scheduler = scheduler
     return _scheduler
+
+
+def scheduled_system_logs_cleanup_job():
+    """每日自动清理超过保留天数的 system_logs 历史记录"""
+    days = _get_log_retention_days()
+    if days <= 0:
+        return
+    try:
+        success, message, deleted_count = cleanup_old_logs(days=days)
+        if success:
+            logger.info(f"系统日志定时清理完成: 保留近 {days} 天，共删除 {deleted_count} 条记录")
+        else:
+            logger.warning(f"系统日志定时清理失败: {message}")
+    except Exception as exc:
+        logger.error(f"系统日志定时清理异常: {exc}")
 
 
 def scheduled_account_keepalive_job():
